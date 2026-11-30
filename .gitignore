@@ -1,0 +1,61 @@
+# =====================================================================
+# Violinist .gitignore
+# Personal data (scores, recordings, database) lives in ~/Violinist,
+# OUTSIDE this repo. The rules below are extra guards in case any of it
+# ends up in here by accident. Only code and docs should be committed.
+# =====================================================================
+
+# --- Personal data guards -------------------------------------------
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aac
+*.ogg
+# Scans / source PDFs of copyrighted music (use tests/fixtures/ for free samples)
+*.pdf
+!docs/**/*.pdf
+!tests/fixtures/**/*.pdf
+data/
+Violinist/
+
+# --- Python -----------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Jupyter ----------------------------------------------------------
+# Clear outputs before committing (they can contain your audio/plots)
+.ipynb_checkpoints/
+
+# --- Node / Svelte / Vite --------------------------------------------
+node_modules/
+frontend/dist/
+.vite/
+npm-debug.log*
+
+# --- Secrets / local config ------------------------------------------
+.env
+.env.*
+!.env.example
+
+# --- Mac / editors ----------------------------------------------------
+.DS_Store
+.vscode/
+.idea/
+*.swp
