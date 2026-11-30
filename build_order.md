@@ -5,7 +5,8 @@ Goal: every phase ends with something usable on the Mac. See `project.md` for th
 Change from v1: import and a **core** editor move up, because all later features need your real music in the app. The full editor (every tool tab) stays later so the hardest part doesn't stall everything.
 
 ## Phase 0: Foundation
-- Repo, folder structure, README, .gitignore, MIT license.
+- Repo, folder structure, README, .gitignore, AGPL-3.0 license.
+- **Status:** built 2026-11-29 (run `scripts/run.sh`; tests: `uv run pytest`).
 - FastAPI server + Svelte/Vite frontend start with one command (`scripts/run.sh`).
 - SQLite schema v1 (profiles included, one default profile), `~/Violinist/` data folder, backup script.
 - App shell: top nav, empty screens.

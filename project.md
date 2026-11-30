@@ -1,6 +1,6 @@
 # Violinist — project spec
 
-A free, source-available Mac app (PolyForm Noncommercial 1.0.0: free to use, share and modify; no commercial use) to help violinists practice: import and annotate sheet music, check intonation, vibrato, dynamics and timing, compare with teacher recordings, and keep a simple practice log.
+A free, open-source Mac app (GNU AGPL-3.0-or-later: free to use, share and modify, commercial use allowed; anyone who distributes or hosts a changed version must share its source) to help violinists practice: import and annotate sheet music, check intonation, vibrato, dynamics and timing, compare with teacher recordings, and keep a simple practice log.
 
 Primary users: the owner and family (teen/adult, serious players). Runs locally on a Mac. iPad may come later (same code over Wi-Fi + HTTPS); do not build for it now.
 
@@ -23,7 +23,7 @@ Build order lives in `build_order.md`.
 2. **Plain over clever.** Readable names, small functions, no deep abstractions. Prefer the standard library.
 3. **Never use browser storage** (localStorage, IndexedDB, cache) for app data. All data goes through the local server to disk.
 4. **Never write into the data folder from tests.** Use a temp folder.
-5. **Ask before adding a new dependency.** Note why in the PR or commit, and check its license allows use in a noncommercial project (MIT, BSD, Apache, LGPL are fine; AGPL tools like Audiveris only as a separate program called from the command line).
+5. **Ask before adding a new dependency.** Note why in the PR or commit, and check its license is compatible with AGPL-3.0 (MIT, BSD, ISC, Apache-2.0, LGPL, GPL-3.0, AGPL-3.0 are fine; GPL-2.0-only and "noncommercial" licenses are not). Audiveris stays a separate program called from the command line (it is Java).
 6. **Match the mockups.** If a mockup and this spec conflict, ask.
 7. Python: type hints, formatted with `ruff format`, linted with `ruff check`. JS/Svelte: Prettier defaults.
 
@@ -33,7 +33,8 @@ Build order lives in `build_order.md`.
 
 | Part | Choice | Notes |
 |---|---|---|
-| Server | Python 3.12, FastAPI, Uvicorn | Serves the API and the built frontend at `http://localhost:8000`. |
+| Python env | uv (`uv sync`, `uv run …`) | Manages `.venv/` and `uv.lock`. `scripts/run.sh` calls it. |
+| Server | Python 3.12+ (3.13 on the owner's Mac), FastAPI, Uvicorn | Serves the API and the built frontend at `http://localhost:8000`. |
 | Database | SQLite (single file) | Built into Python. Holds metadata, marks, logs, results. |
 | Big files | Plain files in the data folder | MusicXML, PDFs/scans, audio (FLAC), analysis JSON. |
 | Frontend | Svelte 5 + Vite (no SvelteKit) | `npm run dev` for live editing; FastAPI serves `frontend/dist` in normal use. |
@@ -63,7 +64,9 @@ Live vs Review: live (browser) is quick and approximate; Review (Python) is accu
 - Backup = zip of the data folder (button in Settings + `scripts/backup.py`). Time Machine also covers it.
 - **Profiles** exist from day one. One default profile; switcher UI comes later.
 
-### Main tables (v1 sketch; finalize in Phase 0)
+### Main tables (v1 — final schema with column comments: `backend/db/schema.sql`)
+Changes vs. the first sketch, made in Phase 0: added `song_activity` (Continue / last played / resume measure); `lesson_notes` gets `profile_id` and allows `song_id` NULL (general lesson notes); `songs` gets `composer`, `source_kind` + `source_note`, `needs_check`; `recordings` gets `sample_rate_hz`, measure range, `note`. Settings keys + defaults + units: `DEFAULT_SETTINGS` in `backend/db/db.py`. Schema changes after v1 go in `backend/db/migrations/` (see its README).
+
 | Table | Purpose |
 |---|---|
 | `profiles` | id, name, initials, created_at |
@@ -78,6 +81,7 @@ Live vs Review: live (browser) is quick and approximate; Review (Python) is accu
 | `goals` | profile_id, text, detail, from_lesson_date, done |
 | `log_entries` | profile_id, date, minutes, items (pieces/topics), note — **honor system, fully editable** |
 | `exercise_results` | profile_id, exercise type, params, result JSON, created_at |
+| `song_activity` | profile_id, song_id, last_opened_at, last_measure |
 
 ---
 
@@ -98,6 +102,7 @@ Live vs Review: live (browser) is quick and approximate; Review (Python) is accu
 | Settings | [Settings](https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4#artboard-Settings) | Scoring, pitch, metronome, mic, page turning, data/backup |
 
 ### Behavior decisions
+- **Navigation (Phase 0):** top tabs Library · Exercises · Log · Settings; ⌥1–4 (⌘1–4 where the browser allows) jump to them. **Tune** button in the top bar opens Tuning from anywhere. **Exercises** opens a hub (Tuning, Tone, Rhythm cards). Screens not built yet show "Coming in Phase N" + a link to their mockup. Settings shows a status pill (server, version, schema). Hash routes: `#/library`, `#/song/<id>`, `#/practice/<id>`, `#/review/<id>`, `#/editor/<id>`, `#/import`, `#/exercises/<tuning|tone|rhythm>`, `#/log`, `#/settings`.
 - **Highlights:** filled band over measures. No outline, no icon. Feed the problem-spot list.
 - **Layers:** Teacher, My marks, Highlights, Intonation results. Each toggles; export any combination.
 - **Mic modes:** Monitor = live feedback, nothing saved, on by default when a song opens. Record playthrough = saved take.
@@ -129,7 +134,8 @@ violinist/
   project.md            this file
   build_order.md        phases
   README.md             install + run
-  LICENSE               PolyForm Noncommercial 1.0.0
+  LICENSE               GNU AGPL-3.0-or-later
+  uv.lock               exact Python package versions (commit it)
   .gitignore
   pyproject.toml        Python deps
   backend/

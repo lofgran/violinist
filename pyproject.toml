@@ -1,0 +1,53 @@
+# =====================================================================
+# pyproject.toml — Python project settings for Violinist.
+#
+# What this file does:
+#   - Lists the Python packages the server needs (dependencies).
+#   - Lists dev-only tools (tests, linter) in the "dev" group.
+#   - Configures ruff (formatter + linter) and pytest.
+#
+# How to use it (uv reads this file):
+#   uv sync            -> creates .venv/ and installs everything below
+#   uv run pytest      -> runs the tests
+#   uv run ruff check  -> lints;  uv run ruff format -> formats
+#
+# Rule (project.md §1.5): ask before adding a dependency, and check its
+# license is compatible with AGPL-3.0 (MIT, BSD, Apache-2.0, LGPL, GPL-3.0).
+# =====================================================================
+
+[project]
+name = "violinist"
+version = "0.1.0"
+description = "Local Mac app to help violinists practice."
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+# 3.12 is the minimum the code is written for; your Mac's 3.13 works too.
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",  # web framework for the local API (MIT)
+    "uvicorn>=0.30",   # server that runs FastAPI at localhost:8000 (BSD-3)
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",  # test runner (MIT)
+    "ruff>=0.6",  # formatter + linter (MIT)
+]
+
+# This is an app, not a library we publish to PyPI, so uv should only
+# install its dependencies and not try to build/install "violinist" itself.
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F = standard errors, I = import sorting, UP = modern syntax, B = common bugs
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/backend"]
+# Lets tests do "from backend import ..." when run from the repo root.
+pythonpath = ["."]

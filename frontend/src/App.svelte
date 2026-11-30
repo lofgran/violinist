@@ -1,89 +1,108 @@
+<!--
+  App.svelte — the app shell: top bar + whichever screen the address shows.
+
+  How screens are chosen:
+    router.svelte.js reads "#/..." from the address bar and finds the
+    matching entry in routes.js. `SCREENS` below maps that entry's
+    `screen` key to a component. To add a screen: add a route in
+    routes.js, a component in lib/screens/, and one line in SCREENS.
+
+  Also:
+    - loads the current profile for the nav chip
+    - checks the server once at start; shows a banner if it is down
+    - installs ⌘/⌥ 1–4 tab shortcuts
+    - keeps the browser tab title in step with the screen
+
+  Props: none
+  State:
+    profile        object|null  {name, initials} for the nav chip
+    serverDown     boolean      true if /api/health failed at start
+-->
 <script>
-  import svelteLogo from './assets/svelte.svg'
-  import viteLogo from './assets/vite.svg'
-  import heroImg from './assets/hero.png'
-  import Counter from './lib/Counter.svelte'
+  import { onMount } from "svelte";
+  import { checkHealth, getCurrentProfile } from "./lib/api.js";
+  import { router } from "./lib/router.svelte.js";
+  import { installShortcuts } from "./lib/shortcuts.js";
+  import TopNav from "./lib/components/TopNav.svelte";
+
+  import Library from "./lib/screens/Library.svelte";
+  import Song from "./lib/screens/Song.svelte";
+  import Practice from "./lib/screens/Practice.svelte";
+  import Review from "./lib/screens/Review.svelte";
+  import Editor from "./lib/screens/Editor.svelte";
+  import Import from "./lib/screens/Import.svelte";
+  import NewDrill from "./lib/screens/NewDrill.svelte";
+  import Exercises from "./lib/screens/Exercises.svelte";
+  import Tone from "./lib/screens/exercises/Tone.svelte";
+  import Tuning from "./lib/screens/exercises/Tuning.svelte";
+  import Rhythm from "./lib/screens/exercises/Rhythm.svelte";
+  import Log from "./lib/screens/Log.svelte";
+  import Settings from "./lib/screens/Settings.svelte";
+  import NotFound from "./lib/screens/NotFound.svelte";
+
+  /** routes.js `screen` key -> component */
+  const SCREENS = {
+    library: Library,
+    song: Song,
+    practice: Practice,
+    review: Review,
+    editor: Editor,
+    import: Import,
+    newDrill: NewDrill,
+    exercises: Exercises,
+    tone: Tone,
+    tuning: Tuning,
+    rhythm: Rhythm,
+    log: Log,
+    settings: Settings,
+  };
+
+  let profile = $state(null);
+  let serverDown = $state(false);
+
+  // Current screen component (null = no route matched -> NotFound).
+  let Screen = $derived(router.match ? SCREENS[router.match.route.screen] : null);
+
+  // Browser tab title, e.g. "Settings · Violinist".
+  $effect(() => {
+    document.title = router.match ? `${router.match.route.title} · Violinist` : "Violinist";
+  });
+
+  onMount(() => {
+    const removeShortcuts = installShortcuts();
+    (async () => {
+      serverDown = !(await checkHealth());
+      if (!serverDown) profile = await getCurrentProfile();
+    })();
+    return removeShortcuts;
+  });
 </script>
 
-<section id="center">
-  <div class="hero">
-    <img src={heroImg} class="base" width="170" height="179" alt="" />
-    <img src={svelteLogo} class="framework" alt="Svelte logo" />
-    <img src={viteLogo} class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/App.svelte</code> and save to test <code>HMR</code></p>
-  </div>
-  <Counter />
-</section>
+<TopNav activeTab={router.match?.route.tab ?? ""} {profile} />
 
-<div class="ticks"></div>
-
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#documentation-icon"></use>
-    </svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank" rel="noreferrer">
-          <img class="logo" src={viteLogo} alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://svelte.dev/" target="_blank" rel="noreferrer">
-          <img class="button-icon" src={svelteLogo} alt="" />
-          Learn more
-        </a>
-      </li>
-    </ul>
+{#if serverDown}
+  <div class="banner" role="alert">
+    Can’t reach the Violinist server. Start it with <code>scripts/run.sh</code>, then reload.
   </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#social-icon"></use>
-    </svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li>
-        <a href="https://github.com/vitejs/vite" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#github-icon"></use>
-          </svg>
-          GitHub
-        </a>
-      </li>
-      <li>
-        <a href="https://chat.vite.dev/" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#discord-icon"></use>
-          </svg>
-          Discord
-        </a>
-      </li>
-      <li>
-        <a href="https://x.com/vite_js" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#x-icon"></use>
-          </svg>
-          X.com
-        </a>
-      </li>
-      <li>
-        <a href="https://bsky.app/profile/vite.dev" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#bluesky-icon"></use>
-          </svg>
-          Bluesky
-        </a>
-      </li>
-    </ul>
-  </div>
-</section>
+{/if}
 
-<div class="ticks"></div>
-<section id="spacer"></section>
+<main>
+  {#if Screen}
+    <!-- {#key} remounts the screen when the address changes (e.g. song 3 -> song 4). -->
+    {#key router.path}
+      <Screen route={router.match.route} params={router.match.params} />
+    {/key}
+  {:else}
+    <NotFound path={router.path} />
+  {/if}
+</main>
+
+<style>
+  .banner {
+    padding: 10px 20px;
+    background: var(--warn-soft);
+    color: var(--sharp);
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+  }
+</style>
