@@ -3,7 +3,8 @@
   Library / Settings mockups).
 
   Left:  "Violinist" + tabs Library · Exercises · Log · Settings
-  Right: Tune (new, not in mockup) · + Import music · + New drill · profile chip
+  Right: Tune (new, not in mockup) · + Add Music ▾ (import / create menu,
+         replaces the mockup's "+ Import music" and "+ New drill") · profile chip
 
   Props:
     activeTab  string        which tab is highlighted ("library" | "exercises" | "log" | "settings")
@@ -13,6 +14,7 @@
 -->
 <script>
   import { TABS } from "../routes.js";
+  import AddMusicMenu from "./AddMusicMenu.svelte";
 
   /** @type {{activeTab: string, profile: {name: string, initials: string} | null}} */
   let { activeTab, profile } = $props();
@@ -31,15 +33,17 @@
           class:active={tab.key === activeTab}
           href={tab.href}
           aria-current={tab.key === activeTab ? "page" : undefined}
-          title={shortcutHint(i)}>{tab.label}</a
+          title={shortcutHint(i)}
         >
+          {tab.label}
+        </a>
       {/each}
     </nav>
   </div>
 
   <div class="right">
     <!-- Tune: quick jump to the tuner from anywhere (approved UX addition). -->
-    <a class="btn" href="#/exercises/tuning" title="Tuning">
+    <a class="btn tune" href="#/exercises/tuning" title="Tuning">
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
         <!-- tuning fork: two prongs + handle -->
         <path
@@ -52,9 +56,12 @@
       </svg>
       Tune
     </a>
-    <a class="btn dark" href="#/import">+ Import music</a>
-    <a class="btn" href="#/drill/new">+ New drill</a>
-    <a class="profile" href="#/log" aria-label={`Profile: ${profile?.name ?? "loading"}`}>
+    <AddMusicMenu />
+    <a
+      class="profile"
+      href="#/log"
+      aria-label={`Profile: ${profile?.name ?? "loading"}`}
+    >
       <span class="avatar">{profile?.initials ?? "·"}</span>
       {profile?.name ?? ""} ▾
     </a>
@@ -139,10 +146,10 @@
     justify-content: center;
     font-size: 13px;
   }
-  /* Narrow window: hide Tune and New drill (still reachable via Exercises /
-     Library) so the bar fits on one line. */
+  /* Narrow window: hide Tune (still reachable via Exercises) so the bar
+     fits on one line. */
   @media (max-width: 900px) {
-    .right .btn:not(.dark) {
+    .tune {
       display: none;
     }
   }

@@ -1,4 +1,4 @@
-# Violinist — build order (v2, agreed 2026-11-29)
+# Violinist — build order (v2, agreed 2026-11-29; Phase 1 notes added same day)
 
 Goal: every phase ends with something usable on the Mac. See `project.md` for the spec.
 
@@ -13,11 +13,18 @@ Change from v1: import and a **core** editor move up, because all later features
 - **Usable result:** app opens; data folder + database created; backup works.
 
 ## Phase 1: Library + score display
-- Add a song from a MusicXML file. Render with Verovio. Library list, Song page, lesson notes.
+- **Status:** built 2026-11-29 (v0.2.0, schema v2).
+- Add a song from a MusicXML file (`.musicxml`, `.mxl`, `.xml`): import dialog with details read from the file, tag picker, duplicate warning. Drag-and-drop onto the Library.
+- **+ Add Music ▾** menu (Import: MusicXML / PDF-scan greyed; Create: Song entry / drill + blank score greyed).
+- Song entries without music; attach or replace a score later (old score kept as a version).
+- Tags (many per song, 7 defaults, managed in Settings). Library: Continue on top, search ("/"), tag chips with counts, group by tag, sort, show archived, empty state.
+- Song page: Verovio score (lazy-loaded), details with autosave, lesson notes, Export ▾ (`.musicxml`, `.mxl`), archive / unarchive, delete forever (archived only).
+- Prettier formats `.svelte` files (`prettier-plugin-svelte`).
+- New dependencies: `python-multipart` (Apache-2.0), `verovio` (LGPL-3.0), `prettier-plugin-svelte` (MIT, dev).
 - **Usable result:** your music library on screen.
 
 ## Phase 2: Import + core editor
-- PDF/scan → Audiveris → MusicXML. Import screen with flagged uncertain spots beside the scan.
+- PDF/scan → Audiveris → MusicXML. Import screen with flagged uncertain spots beside the scan. Turns on **Add Music → PDF or scan…** and **Blank score…**; music21 arrives here.
 - Core Notes-mode editing: select note, change pitch (drag ↕, ↑↓, A–G), change duration, accidentals, insert / split / delete, rests, measure beat check, undo, score versions.
 - **Usable result:** your books and PDFs in the app, corrected.
 
@@ -39,10 +46,11 @@ Change from v1: import and a **core** editor move up, because all later features
 
 ## Phase 6: Full editor + PDF export
 - Remaining tool tabs: slurs/ties/hairpins, dynamics, articulation, string/position, structure (key/time changes, repeats, endings, D.C./D.S./coda).
-- Export marked PDF with chosen layers.
+- Export marked PDF with chosen layers (Song → Export ▾ → Marked PDF).
 
 ## Phase 7: Exercises
 - Tone (long tones + vibrato drill), Rhythm + clap (from song selection or library).
+- Scale & arpeggio drill generator (**Add Music → Create → Scale & arpeggio drill…**): key, octaves, rhythm, bowing; writes MusicXML into the Library.
 
 ## Phase 8: Log + profiles UI
 - Honor-system log, goals, profile switcher, per-profile settings. Small and independent: can slot in any time.

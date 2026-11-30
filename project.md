@@ -25,7 +25,7 @@ Build order lives in `build_order.md`.
 4. **Never write into the data folder from tests.** Use a temp folder.
 5. **Ask before adding a new dependency.** Note why in the PR or commit, and check its license is compatible with AGPL-3.0 (MIT, BSD, ISC, Apache-2.0, LGPL, GPL-3.0, AGPL-3.0 are fine; GPL-2.0-only and "noncommercial" licenses are not). Audiveris stays a separate program called from the command line (it is Java).
 6. **Match the mockups.** If a mockup and this spec conflict, ask.
-7. Python: type hints, formatted with `ruff format`, linted with `ruff check`. JS/Svelte: Prettier defaults.
+7. Python: type hints, formatted with `ruff format`, linted with `ruff check`. JS/Svelte: Prettier defaults, with `prettier-plugin-svelte` for `.svelte` files (`cd frontend && npm run format`).
 
 ---
 
@@ -39,7 +39,8 @@ Build order lives in `build_order.md`.
 | Big files | Plain files in the data folder | MusicXML, PDFs/scans, audio (FLAC), analysis JSON. |
 | Frontend | Svelte 5 + Vite (no SvelteKit) | `npm run dev` for live editing; FastAPI serves `frontend/dist` in normal use. |
 | Score rendering | Verovio (WASM, in browser) | Renders MusicXML to SVG. Stable note IDs anchor marks, highlights, playhead. |
-| Score editing | music21 (Python, server) | Edits are API calls that change MusicXML, then re-render. Each save keeps a version. |
+| MusicXML reading | Python standard library (`xml.etree`, `zipfile`) | Import reads title/composer/key/time/tempo; unzips `.mxl`; exports `.musicxml` / `.mxl`. `backend/music/musicxml_io.py`. |
+| Score editing | music21 (Python, server, from Phase 2) | Edits are API calls that change MusicXML, then re-render. Each save keeps a version. |
 | Live audio | Web Audio API + AudioWorklet | Fast estimates: pitch, loudness, note onsets for tuner/Monitor/metronome. |
 | Deep analysis | Python: numpy, scipy, librosa | Accurate pitch, vibrato, timing, dynamics for Review. Prototyped in `notebooks/`. |
 | OMR (scan → music) | Audiveris CLI (`-batch -export`) | Called by the server as a separate program. Needs Java. Output MusicXML, user corrects. |
@@ -52,6 +53,7 @@ Live vs Review: live (browser) is quick and approximate; Review (Python) is accu
 ## 3. Data
 
 - **Data folder:** `~/Violinist/` (outside the repo, never committed).
+  ⚠️ macOS ignores upper/lower case in folder names, so a repo cloned to `~/violinist` and the data folder `~/Violinist` are the **same folder**. `.gitignore` guards `/songs/`, `/recordings/`, `/analysis/`, `/backups/` and `*.db`, but keep the repo elsewhere (e.g. `~/code/violinist`) or set `VIOLINIST_DATA_DIR`.
   ```
   ~/Violinist/
     violinist.db
@@ -64,14 +66,17 @@ Live vs Review: live (browser) is quick and approximate; Review (Python) is accu
 - Backup = zip of the data folder (button in Settings + `scripts/backup.py`). Time Machine also covers it.
 - **Profiles** exist from day one. One default profile; switcher UI comes later.
 
-### Main tables (v1 — final schema with column comments: `backend/db/schema.sql`)
+### Main tables (schema v2 — final schema with column comments: `backend/db/schema.sql`)
+**v2 (Phase 1, `migrations/002_tags_archive.sql`):** `tags` + `song_tags`, `songs.archived_at`, `songs.content_hash`, 7 default tags.
 Changes vs. the first sketch, made in Phase 0: added `song_activity` (Continue / last played / resume measure); `lesson_notes` gets `profile_id` and allows `song_id` NULL (general lesson notes); `songs` gets `composer`, `source_kind` + `source_note`, `needs_check`; `recordings` gets `sample_rate_hz`, measure range, `note`. Settings keys + defaults + units: `DEFAULT_SETTINGS` in `backend/db/db.py`. Schema changes after v1 go in `backend/db/migrations/` (see its README).
 
 | Table | Purpose |
 |---|---|
 | `profiles` | id, name, initials, created_at |
 | `settings` | profile_id, key, value (tolerance ¢, timing window ms, A4 Hz, vibrato targets, mic, metronome, page turn…) |
-| `songs` | id, title, source (book/page/PDF/drill), key, time sig, target tempo, kind (piece/drill) |
+| `songs` | id, title, source (book/page/PDF/drill), key, time sig, target tempo, kind (piece/drill), `archived_at` (v2), `content_hash` (v2, duplicate check) |
+| `tags` | (v2) id, name (unique, case ignored), description, sort_order — shared by all profiles |
+| `song_tags` | (v2) song_id, tag_id — a song can have many tags |
 | `score_versions` | song_id, path, created_at, note |
 | `annotations` | song_id, profile_id (null = teacher layer), layer (teacher/mine), note_id or measure, type, payload JSON |
 | `highlights` | song_id, profile_id, measure_start, measure_end, label, resolved |
@@ -89,8 +94,8 @@ Changes vs. the first sketch, made in Phase 0: added `song_activity` (Continue /
 
 | Screen | Mockup | Key features |
 |---|---|---|
-| Library | [Library](https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4#artboard-Library) | Songs + drills, search, filters, import, continue last song |
-| Song | [Song](https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4#artboard-Song) | Score preview, teacher recordings, playthroughs, lesson notes, highlights |
+| Library | [Library](https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4#artboard-Library) | Continue (top), search, tag chips with counts, group by tag, sort, show archived, drag-and-drop import, empty state |
+| Song | [Song](https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4#artboard-Song) | Score preview, details + tags (autosave), lesson notes, Export ▾, ⋯ (attach/replace score, archive, delete); recordings + highlights from Phase 4 |
 | Practice | [Practice](https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4#artboard-Main) | Score, red playhead, layers, Monitor (mic on, nothing saved), Record playthrough, metronome, drag-select menu |
 | Review | [Review](https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4#artboard-Review) | Intonation + timing on score, raw pitch graph, vibrato per measure, stats, problem spots, playback |
 | Tone exercise | [Tone](https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4#artboard-Tone) | Long tones, per-beat assessment, vibrato targets + drill |
@@ -103,6 +108,12 @@ Changes vs. the first sketch, made in Phase 0: added `song_activity` (Continue /
 
 ### Behavior decisions
 - **Navigation (Phase 0):** top tabs Library · Exercises · Log · Settings; ⌥1–4 (⌘1–4 where the browser allows) jump to them. **Tune** button in the top bar opens Tuning from anywhere. **Exercises** opens a hub (Tuning, Tone, Rhythm cards). Screens not built yet show "Coming in Phase N" + a link to their mockup. Settings shows a status pill (server, version, schema). Hash routes: `#/library`, `#/song/<id>`, `#/practice/<id>`, `#/review/<id>`, `#/editor/<id>`, `#/import`, `#/exercises/<tuning|tone|rhythm>`, `#/log`, `#/settings`.
+- **Top bar (Phase 1):** **+ Add Music ▾** replaces the mockup's "+ Import music" and "+ New drill". Two sections, no sub-menus: *Import* → MusicXML file… (Phase 1), PDF or scan… (Phase 2) · *Create* → Song entry… (details now, music later; Phase 1), Scale & arpeggio drill… (Phase 7, one generator for scales, arpeggios or both), Blank score… (Phase 2). Not-yet-built items show greyed with their phase.
+- **Tags (Phase 1):** a song can have many tags. Defaults: Lessons (lesson pieces + studies/études), Performance, Scales & arpeggios, Technique, Orchestra & ensemble, Sight-reading, Theory & ear. Plain words over jargon. Add / rename / describe / reorder / delete in Settings → Tags, or add inline in any tag picker. Deleting a tag never deletes songs.
+- **Library (Phase 1):** Continue card at the top. Chips: All · each tag (with count) · Untagged · Needs check · Has highlights; chips with 0 songs hide. "Group by tag" shows foldable sections (a song with two tags appears in both). Sort: Last opened · Title A–Z · Recently added. Columns: Title (+ composer) · Tags · Source · Last opened ("Problem spots" and "Teacher" return when Phase 4 gives them data). "/" focuses search. Drop a `.musicxml`/`.mxl` anywhere to import. View choices are kept in memory only (no browser storage).
+- **Import (MusicXML):** dialog shows what the file contains, lets you fix title/composer/source and pick tags, and warns about duplicates (same file by SHA-256, or same title) with a link to the existing song. Files over 50 MB, `timewise` MusicXML and non-MusicXML are refused with a plain message.
+- **Archive, not delete:** archiving hides a song from the Library and keeps everything. "Delete forever" exists only for archived songs and asks first (lesson notes are kept as general notes).
+- **Export:** Song → Export ▾ → MusicXML (`.musicxml`) or compressed (`.mxl`) to share with family or a teacher; Marked PDF in Phase 6.
 - **Highlights:** filled band over measures. No outline, no icon. Feed the problem-spot list.
 - **Layers:** Teacher, My marks, Highlights, Intonation results. Each toggles; export any combination.
 - **Mic modes:** Monitor = live feedback, nothing saved, on by default when a song opens. Record playthrough = saved take.
@@ -140,10 +151,10 @@ violinist/
   pyproject.toml        Python deps
   backend/
     app.py              FastAPI entry: API routes + serves frontend/dist
-    api/                songs, recordings, analysis, import_omr, annotations, log, settings
+    api/                songs, tags, lesson_notes (Phase 1); recordings, analysis, import_omr, annotations, log, settings later
     db/                 schema.sql, migrations/, db.py (connection + helpers)
     analysis/           pitch.py, vibrato.py, timing.py, dynamics.py, scoring.py
-    music/              musicxml_edit.py, annotations.py, drills.py, export_pdf.py
+    music/              musicxml_io.py (Phase 1); musicxml_edit.py, annotations.py, drills.py, export_pdf.py later
     omr/                audiveris.py
     storage.py          data-folder paths, file save/load, versions, backup
   frontend/             Svelte 5 + Vite
@@ -152,7 +163,7 @@ violinist/
       main.js, App.svelte
       lib/api.js        all server calls in one place
       lib/screens/      Library, Song, Practice, Review, Editor, Import, Settings, Log, exercises/
-      lib/components/   shared UI (Tuner, Metronome, LayerChips, ScoreView, …)
+      lib/components/   shared UI (Menu, Dialog, TagPicker, ScoreView, AddMusicMenu, …; Tuner, Metronome, LayerChips later)
       lib/audio/        mic.js, pitch-worklet.js, metronome.js, recorder.js
       lib/score/        render.js (Verovio), overlay.js, edit-tools.js
   notebooks/            pitch, vibrato, timing, dynamics experiments

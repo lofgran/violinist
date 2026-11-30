@@ -1,5 +1,8 @@
 -- =====================================================================
--- schema.sql — Violinist database, schema version 1.
+-- schema.sql — Violinist database, schema version 2 (newest).
+--
+-- History: v1 Phase 0 tables. v2 (migrations/002_tags_archive.sql):
+--          tags, song_tags, songs.archived_at, songs.content_hash.
 --
 -- What it is: the full, NEWEST list of tables. db.py runs this once
 -- when violinist.db is first created, then stamps PRAGMA user_version
@@ -64,8 +67,32 @@ CREATE TABLE songs (
     target_tempo_bpm  REAL,                    -- goal tempo, beats per minute
     needs_check       INTEGER NOT NULL DEFAULT 0,  -- 1 = OMR import has unchecked spots
     created_at        TEXT    NOT NULL,
-    updated_at        TEXT    NOT NULL
+    updated_at        TEXT    NOT NULL,
+    archived_at       TEXT,                    -- v2: set = archived (hidden from Library); NULL = active
+    content_hash      TEXT                     -- v2: SHA-256 hex of the imported score file, for
+                                               -- duplicate warnings; NULL = no score yet
 );
+
+-- ---------------------------------------------------------------------
+-- tags (v2): labels for grouping/filtering songs. Shared by all profiles.
+-- A song can have many tags (song_tags). Defaults are inserted at the
+-- end of this file; rename/add/delete them in Settings.
+-- ---------------------------------------------------------------------
+CREATE TABLE tags (
+    id           INTEGER PRIMARY KEY,
+    name         TEXT    NOT NULL UNIQUE COLLATE NOCASE, -- e.g. 'Lessons'; 'lessons' counts as the same
+    description  TEXT,                                   -- tooltip, e.g. 'Lesson pieces and études'
+    sort_order   INTEGER NOT NULL DEFAULT 0,             -- position in chips/sections, low first
+    created_at   TEXT    NOT NULL
+);
+
+-- song_tags (v2): which songs carry which tags.
+CREATE TABLE song_tags (
+    song_id  INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+    tag_id   INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (song_id, tag_id)
+);
+CREATE INDEX idx_song_tags_tag ON song_tags(tag_id);
 
 -- ---------------------------------------------------------------------
 -- score_versions: history of score edits. Every editor Save copies the
@@ -234,3 +261,16 @@ CREATE TABLE song_activity (
     last_measure    INTEGER,                   -- where the playhead was, to resume
     PRIMARY KEY (profile_id, song_id)
 );
+
+-- ---------------------------------------------------------------------
+-- v2 default tags (same rows as migrations/002_tags_archive.sql).
+-- ---------------------------------------------------------------------
+-- Default tags (sort_order spaced by 10 so new ones can slot between).
+INSERT INTO tags (name, description, sort_order, created_at) VALUES
+    ('Lessons',             'Lesson pieces and studies (études)',          10, strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    ('Performance',         'Recital, concert and audition pieces',        20, strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    ('Scales & arpeggios',  'Scales, arpeggios, thirds, octaves',          30, strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    ('Technique',           'Shifting, bowing, double stops, vibrato drills', 40, strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    ('Orchestra & ensemble','Parts for orchestra, quartet and other groups', 50, strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    ('Sight-reading',       'Music for reading practice',                  60, strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    ('Theory & ear',        'Theory, intervals, ear training',             70, strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now'));

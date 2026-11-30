@@ -59,3 +59,12 @@ npm-debug.log*
 .vscode/
 .idea/
 *.swp
+
+# --- Data folder inside the repo (case-insensitive macOS) -------------
+# On a Mac, ~/violinist (this repo) and ~/Violinist (the data folder) are
+# the SAME folder, because macOS ignores upper/lower case in names. These
+# guards keep your scores, recordings and backups out of git.
+/songs/
+/recordings/
+/analysis/
+/backups/

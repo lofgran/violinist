@@ -1,6 +1,7 @@
 <!--
-  Settings.svelte — Settings screen. Phase 0 builds the Data card
-  (library folder, Back up now) and the status pill; the other cards
+  Settings.svelte — Settings screen. Phase 0 built the Data card
+  (library folder, Back up now) and the status pill; Phase 1 added the
+  Tags card (TagManager.svelte); the other cards
   (Scoring, Pitch, Metronome, Microphone, Page turning) come with the
   features they control.
 
@@ -18,6 +19,8 @@
 -->
 <script>
   import { getStatus, makeBackup } from "../api.js";
+  import { formatSize, formatWhen } from "../format.js";
+  import TagManager from "../components/TagManager.svelte";
 
   /** @type {{route: object, params: Record<string, string>}} */
   let { route, params } = $props();
@@ -52,27 +55,6 @@
     }
   }
 
-  /**
-   * Friendly time like the mockup: "today 9:12", "yesterday 18:40", "Nov 26 9:12".
-   * @param {string} iso ISO-8601 timestamp from the server (UTC); shown in local time
-   */
-  function formatWhen(iso) {
-    const when = new Date(iso);
-    const time = when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-    if (when.toDateString() === today.toDateString()) return `today ${time}`;
-    if (when.toDateString() === yesterday.toDateString()) return `yesterday ${time}`;
-    return `${when.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
-  }
-
-  /** @param {number} bytes  @returns {string} e.g. "1.2 MB" */
-  function formatSize(bytes) {
-    if (bytes < 1_000_000) return `${Math.max(1, Math.round(bytes / 1000))} KB`;
-    return `${(bytes / 1_000_000).toFixed(1)} MB`;
-  }
-
   /** "/Users/me/Violinist/backups/x.zip" -> "x.zip" */
   const fileName = (path) => path.split("/").pop();
 
@@ -96,67 +78,86 @@
   </div>
 
   {#if loadError}
-    <p class="card error">{loadError} Start it with <code>scripts/run.sh</code>.</p>
+    <p class="card error">
+      {loadError} Start it with <code>scripts/run.sh</code>.
+    </p>
   {/if}
 
+  <!-- Two columns side by side; each stacks its own cards. -->
   <div class="columns">
-    <section class="card panel">
-      <b class="panel-title">Data</b>
-      <div class="row">
-        <div class="label">
-          <div class="name">Library folder</div>
-          <div class="hint">songs, marks, recordings</div>
+    <div class="column">
+      <section class="card panel">
+        <b class="panel-title">Data</b>
+        <div class="row">
+          <div class="label">
+            <div class="name">Library folder</div>
+            <div class="hint">songs, marks, recordings</div>
+          </div>
+          <code class="value" title={status?.data_dir}>
+            {status ? tildePath(status.data_dir) : "…"}
+          </code>
         </div>
-        <code class="value" title={status?.data_dir}
-          >{status ? tildePath(status.data_dir) : "…"}</code
-        >
-      </div>
-      <div class="row">
-        <div class="label">
-          <div class="name">Database</div>
-          <div class="hint">profile: {status?.profile.name ?? "…"}</div>
+        <div class="row">
+          <div class="label">
+            <div class="name">Database</div>
+            <div class="hint">profile: {status?.profile.name ?? "…"}</div>
+          </div>
+          <code class="value" title={status?.db_path}>
+            {status ? fileName(status.db_path) : "…"}
+          </code>
         </div>
-        <code class="value" title={status?.db_path}
-          >{status ? fileName(status.db_path) : "…"}</code
-        >
-      </div>
-      <div class="row">
-        <div class="label">
-          <div class="name">Backup</div>
-          <div class="hint">
-            {#if status?.last_backup}
-              last: {formatWhen(status.last_backup.created_at)}
-            {:else if status}
-              no backups yet
-            {:else}
-              …
-            {/if}
+        <div class="row">
+          <div class="label">
+            <div class="name">Backup</div>
+            <div class="hint">
+              {#if status?.last_backup}
+                last: {formatWhen(status.last_backup.created_at)}
+              {:else if status}
+                no backups yet
+              {:else}
+                …
+              {/if}
+            </div>
+          </div>
+          <div class="actions">
+            <button
+              class="btn small"
+              onclick={backupNow}
+              disabled={backingUp || !status}
+            >
+              {backingUp ? "Backing up…" : "Back up now"}
+            </button>
+            <button class="btn small" disabled title="Coming later">
+              Restore…
+            </button>
           </div>
         </div>
-        <div class="actions">
-          <button class="btn small" onclick={backupNow} disabled={backingUp || !status}>
-            {backingUp ? "Backing up…" : "Back up now"}
-          </button>
-          <button class="btn small" disabled title="Coming later">Restore…</button>
-        </div>
-      </div>
-      {#if backupMsg}
-        <p class="backup-msg" role="status">{backupMsg}</p>
-      {/if}
-      <p class="hint foot">
-        Backups are zips in {status ? tildePath(status.data_dir) : "~/Violinist"}/backups.
-        Time Machine also covers the folder.
-      </p>
-    </section>
+        {#if backupMsg}
+          <p class="backup-msg" role="status">{backupMsg}</p>
+        {/if}
+        <p class="hint foot">
+          Backups are zips in {status
+            ? tildePath(status.data_dir)
+            : "~/Violinist"}/backups. Time Machine also covers the folder.
+        </p>
+      </section>
 
-    <section class="card panel later">
-      <b class="panel-title">Scoring · Pitch · Metronome · Microphone · Page turning</b>
-      <p class="muted">
-        These settings are already saved with their defaults (±10¢ intonation, ±30 ms timing,
-        A4 = 440 Hz, 1-bar count-in …). Controls to change them arrive with each feature: pitch +
-        metronome in Phase 3, page turning in Phase 9.
-      </p>
-    </section>
+      <section class="card panel later">
+        <b class="panel-title">
+          Scoring · Pitch · Metronome · Microphone · Page turning
+        </b>
+        <p class="muted">
+          These settings are already saved with their defaults (±10¢ intonation,
+          ±30 ms timing, A4 = 440 Hz, 1-bar count-in …). Controls to change them
+          arrive with each feature: pitch + metronome in Phase 3, page turning
+          in Phase 9.
+        </p>
+      </section>
+    </div>
+
+    <div class="column">
+      <TagManager />
+    </div>
   </div>
 </div>
 
@@ -190,6 +191,12 @@
     padding: 12px 16px;
     background: var(--warn-soft);
     color: var(--sharp);
+  }
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
   }
   .columns {
     display: grid;

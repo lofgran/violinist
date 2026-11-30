@@ -12,7 +12,7 @@ How to run (from the repo root):
     scripts/run.sh dev      live editing (Vite dev server + auto-reload)
     uv run uvicorn backend.app:app --port 8000     server only
 
-Key dependencies: fastapi, uvicorn (see pyproject.toml).
+Key dependencies: fastapi, uvicorn, python-multipart (uploads); see pyproject.toml.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import __version__
-from backend.api import profiles, system
+from backend.api import lesson_notes, profiles, songs, system, tags
 from backend.db import db
 
 # Repo root = the folder above backend/.
@@ -51,6 +51,9 @@ app = FastAPI(title="Violinist", version=__version__, lifespan=lifespan)
 # API routes. Add new routers here as features arrive (songs, recordings, ...).
 app.include_router(system.router)
 app.include_router(profiles.router)
+app.include_router(songs.router)  # Library: songs, import/export, archive (Phase 1)
+app.include_router(tags.router)  # tags for grouping/filtering (Phase 1)
+app.include_router(lesson_notes.router)  # lesson notes on the Song screen (Phase 1)
 
 
 # Frontend. Must be added AFTER the API routes: a mount at "/" catches

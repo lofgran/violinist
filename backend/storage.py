@@ -20,7 +20,7 @@ Layout (project.md §3)::
       analysis/<recording_id>.json
       backups/
 
-Key dependencies: standard library only (pathlib, sqlite3, zipfile).
+Key dependencies: standard library only (pathlib, shutil, sqlite3, zipfile).
 
 Tests: set the environment variable ``VIOLINIST_DATA_DIR`` to a temp
 folder so tests never touch your real data (project.md §1.4).
@@ -29,6 +29,7 @@ folder so tests never touch your real data (project.md §1.4).
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -45,6 +46,9 @@ DEFAULT_DATA_DIR = Path.home() / "Violinist"
 
 # File name of the SQLite database inside the data folder.
 DB_FILENAME = "violinist.db"
+
+# File name of a song's current score inside songs/<song_id>/.
+SCORE_FILENAME = "score.musicxml"
 
 # Sub-folders created on first run. Order does not matter.
 SUBFOLDERS = ("songs", "recordings", "analysis", "backups")
@@ -100,6 +104,39 @@ def ensure_data_folder() -> Path:
 def song_dir(song_id: int) -> Path:
     """Return ``songs/<song_id>/`` (score, source PDF, versions live here)."""
     return data_dir() / "songs" / str(song_id)
+
+
+def score_path(song_id: int) -> Path:
+    """Return ``songs/<song_id>/score.musicxml`` (the current score; may not exist yet)."""
+    return song_dir(song_id) / SCORE_FILENAME
+
+
+def versions_dir(song_id: int) -> Path:
+    """Return ``songs/<song_id>/versions/`` (older copies of the score)."""
+    return song_dir(song_id) / "versions"
+
+
+def relative_to_data(path: Path) -> str:
+    """Return ``path`` relative to the data folder, as stored in the database.
+
+    Example: ``~/Violinist/songs/3/versions/x.musicxml`` -> ``"songs/3/versions/x.musicxml"``.
+    Rows store relative paths so the data folder can move (schema.sql conventions).
+    """
+    return path.relative_to(data_dir()).as_posix()
+
+
+def remove_song_files(song_id: int) -> None:
+    """Delete a song's folder and its recordings folder from disk, if present.
+
+    Only called for "Delete forever" on an archived song, after the user
+    confirmed. Backups still hold older copies.
+
+    Side effects:
+        Permanently removes ``songs/<id>/`` and ``recordings/<id>/``.
+    """
+    for folder in (song_dir(song_id), recordings_dir(song_id)):
+        if folder.is_dir():
+            shutil.rmtree(folder)
 
 
 def recordings_dir(song_id: int) -> Path:

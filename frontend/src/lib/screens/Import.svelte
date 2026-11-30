@@ -16,5 +16,10 @@
 </script>
 
 <div class="screen">
-  <ComingSoon title={route.title} phase={route.phase} blurb={route.blurb} mockup="Import" />
+  <ComingSoon
+    title={route.title}
+    phase={route.phase}
+    blurb={route.blurb}
+    mockup="Import"
+  />
 </div>

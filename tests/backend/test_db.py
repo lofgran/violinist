@@ -27,7 +27,20 @@ EXPECTED_TABLES = {
     "log_entries",
     "exercise_results",
     "song_activity",
+    "tags",
+    "song_tags",
 }
+
+# Old (version 1) schema, kept only for upgrade tests.
+SCHEMA_V1 = Path(__file__).resolve().parent.parent / "fixtures" / "schema_v1.sql"
+
+
+def make_v1_db() -> None:
+    """Create a version-1 database (as Phase 0 left it) at storage.db_path()."""
+    storage.ensure_data_folder()
+    conn = sqlite3.connect(storage.db_path())
+    conn.executescript(SCHEMA_V1.read_text(encoding="utf-8") + "\nPRAGMA user_version = 1;")
+    conn.close()
 
 
 def table_names(conn: sqlite3.Connection) -> set[str]:
@@ -38,7 +51,7 @@ def table_names(conn: sqlite3.Connection) -> set[str]:
 
 def test_init_creates_folder_db_and_tables(temp_data_dir: Path) -> None:
     version = db.init_db()
-    assert version == db.latest_version() == 1
+    assert version == db.latest_version() == 2
     for name in storage.SUBFOLDERS:
         assert (temp_data_dir / name).is_dir()
     assert storage.db_path().is_file()
@@ -98,19 +111,63 @@ def test_teacher_layer_has_no_profile() -> None:
             )
 
 
-def test_migration_upgrades_old_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """An existing v1 database gets migration 002 applied; a new one is created at v2."""
-    db.init_db()  # existing database at version 1
-
-    migrations = tmp_path / "migrations"
-    migrations.mkdir()
-    (migrations / "002_add_song_tags.sql").write_text("ALTER TABLE songs ADD COLUMN tags TEXT;")
-    monkeypatch.setattr(db, "MIGRATIONS_DIR", migrations)
+def test_v1_database_upgrades_to_v2_and_keeps_data() -> None:
+    """Your Phase 0 database gets tags + archive columns; existing rows stay."""
+    make_v1_db()
+    with db.open_db() as conn:
+        conn.execute(
+            "INSERT INTO songs (title, created_at, updated_at) VALUES ('Gavotte', 'x', 'x')"
+        )
 
     assert db.init_db() == 2
     with db.open_db() as conn:
+        assert EXPECTED_TABLES <= table_names(conn)
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(songs)")}
-    assert "tags" in columns
+        assert {"archived_at", "content_hash"} <= columns
+        assert conn.execute("SELECT title FROM songs").fetchone()["title"] == "Gavotte"
+        names = [r["name"] for r in conn.execute("SELECT name FROM tags ORDER BY sort_order")]
+    assert names[:2] == ["Lessons", "Performance"]
+    assert len(names) == 7
+
+
+def test_new_and_upgraded_databases_match() -> None:
+    """schema.sql (new installs) and v1 + migrations (upgrades) give the same tables and tags."""
+    db.init_db()
+    with db.open_db() as conn:
+        fresh_cols = {t: _columns(conn, t) for t in EXPECTED_TABLES}
+        fresh_tags = [r["name"] for r in conn.execute("SELECT name FROM tags ORDER BY sort_order")]
+    storage.db_path().unlink()
+
+    make_v1_db()
+    db.init_db()
+    with db.open_db() as conn:
+        upgraded_cols = {t: _columns(conn, t) for t in EXPECTED_TABLES}
+        upgraded_tags = [
+            r["name"] for r in conn.execute("SELECT name FROM tags ORDER BY sort_order")
+        ]
+    assert fresh_cols == upgraded_cols
+    assert fresh_tags == upgraded_tags
+
+
+def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    """Return the column names of a table."""
+    return {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def test_migration_upgrades_old_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A later migration (003) is applied to an existing v2 database."""
+    db.init_db()  # existing database at version 2
+
+    migrations = tmp_path / "migrations"
+    migrations.mkdir()
+    real_002 = db.MIGRATIONS_DIR / "002_tags_archive.sql"
+    (migrations / real_002.name).write_text(real_002.read_text(encoding="utf-8"))
+    (migrations / "003_add_song_mood.sql").write_text("ALTER TABLE songs ADD COLUMN mood TEXT;")
+    monkeypatch.setattr(db, "MIGRATIONS_DIR", migrations)
+
+    assert db.init_db() == 3
+    with db.open_db() as conn:
+        assert "mood" in _columns(conn, "songs")
 
 
 def test_bad_migration_name_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

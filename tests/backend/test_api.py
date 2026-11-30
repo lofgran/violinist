@@ -31,7 +31,7 @@ def test_status_before_and_after_backup(temp_data_dir: Path) -> None:
     status = system.status()
     assert status["app_version"] == __version__
     assert status["data_dir"] == str(temp_data_dir)
-    assert status["schema_version"] == 1
+    assert status["schema_version"] == 2
     assert status["profile"]["name"] == "You"
     assert status["last_backup"] is None
 

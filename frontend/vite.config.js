@@ -27,5 +27,9 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // Verovio's score engine is one ~8 MB file (WebAssembly inside JS).
+    // It is loaded only when a score is shown (lib/score/render.js), so a
+    // big file is expected; this stops Vite warning about it. Size in kB.
+    chunkSizeWarningLimit: 9000,
   },
 });

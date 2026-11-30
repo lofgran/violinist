@@ -10,7 +10,7 @@
  *   screen   key App.svelte uses to pick the component
  *   title    shown in the browser tab
  *   tab      which top-nav tab is highlighted ("library" | "exercises" | "log" | "settings")
- *   phase    build phase that fills this screen in (build_order.md); 0 = done
+ *   phase    build phase that fills this screen in (build_order.md); 0 = built
  *   blurb    one line on what the screen will do (shown on "coming soon")
  */
 
@@ -29,9 +29,9 @@ export const ROUTES = [
     screen: "library",
     title: "Library",
     tab: "library",
-    phase: 1,
+    phase: 0, // built in Phase 1
     blurb:
-      "Songs and drills, search, filters, and Continue where you left off.",
+      "Songs and drills, search, tag filters and groups, and Continue where you left off.",
   },
   {
     pattern: "/import",
@@ -40,7 +40,7 @@ export const ROUTES = [
     tab: "library",
     phase: 2,
     blurb:
-      "Upload a PDF or scan, let Audiveris read it, then check flagged spots beside the scan.",
+      "Upload a PDF or scan, let Audiveris read it, then check flagged spots beside the scan. (MusicXML files import now: + Add Music → MusicXML file.)",
   },
   {
     pattern: "/drill/new",
@@ -55,7 +55,7 @@ export const ROUTES = [
     screen: "song",
     title: "Song",
     tab: "library",
-    phase: 1,
+    phase: 0, // built in Phase 1
     blurb:
       "Score preview, teacher recordings, your playthroughs, lesson notes and highlights.",
   },

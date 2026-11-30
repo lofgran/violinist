@@ -133,3 +133,120 @@ button {
   flex-direction: column;
   gap: 14px;
 }
+
+/* --- Phase 1 building blocks (forms, chips, notices) --- */
+
+/* Text inputs, selects and text areas share one look. 42px tall like the
+   Library search box in the mockup. */
+.input {
+  height: 42px;
+  width: 100%;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-btn);
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+}
+textarea.input {
+  height: auto;
+  min-height: 84px;
+  padding: 10px 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.input:disabled {
+  background: var(--surface-alt);
+}
+
+/* One labelled form field: small grey label above its input. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Round "pill" buttons: Library filters and tag pickers.
+   Selected state uses dark fill + aria-pressed, never color alone. */
+.chip {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--input-border);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chip:hover {
+  background: var(--hover);
+}
+.chip[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+/* Small count inside a chip, e.g. "Lessons 4". */
+.chip .count {
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+/* Tiny read-only tag label in tables and headers. */
+.tag-label {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--row-border);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* "Coming in Phase N" marker. */
+.badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* Warning / info boxes (duplicates, errors). Text says what is wrong. */
+.notice {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-btn);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.notice.warn {
+  background: var(--warn-soft);
+  color: #8a3d08; /* darker orange: 4.5:1 on the soft background */
+}
+.notice.info {
+  background: var(--accent-soft);
+  color: #084f4f;
+}
+
+/* Visually hidden but read by screen readers (e.g. search label). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

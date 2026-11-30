@@ -12,6 +12,7 @@
     - checks the server once at start; shows a banner if it is down
     - installs ⌘/⌥ 1–4 tab shortcuts
     - keeps the browser tab title in step with the screen
+    - hosts the "Add Music" dialogs (import / song entry) for every screen
 
   Props: none
   State:
@@ -24,6 +25,7 @@
   import { router } from "./lib/router.svelte.js";
   import { installShortcuts } from "./lib/shortcuts.js";
   import TopNav from "./lib/components/TopNav.svelte";
+  import AddMusicDialogs from "./lib/components/AddMusicDialogs.svelte";
 
   import Library from "./lib/screens/Library.svelte";
   import Song from "./lib/screens/Song.svelte";
@@ -61,11 +63,15 @@
   let serverDown = $state(false);
 
   // Current screen component (null = no route matched -> NotFound).
-  let Screen = $derived(router.match ? SCREENS[router.match.route.screen] : null);
+  let Screen = $derived(
+    router.match ? SCREENS[router.match.route.screen] : null,
+  );
 
   // Browser tab title, e.g. "Settings · Violinist".
   $effect(() => {
-    document.title = router.match ? `${router.match.route.title} · Violinist` : "Violinist";
+    document.title = router.match
+      ? `${router.match.route.title} · Violinist`
+      : "Violinist";
   });
 
   onMount(() => {
@@ -82,7 +88,8 @@
 
 {#if serverDown}
   <div class="banner" role="alert">
-    Can’t reach the Violinist server. Start it with <code>scripts/run.sh</code>, then reload.
+    Can’t reach the Violinist server. Start it with <code>scripts/run.sh</code>,
+    then reload.
   </div>
 {/if}
 
@@ -96,6 +103,9 @@
     <NotFound path={router.path} />
   {/if}
 </main>
+
+<!-- Import / Song entry dialogs, opened from the top-bar "+ Add Music" menu. -->
+<AddMusicDialogs />
 
 <style>
   .banner {

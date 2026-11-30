@@ -36,7 +36,7 @@ Backups are zips in `~/Violinist/backups/`. Time Machine also covers the folder.
 ```bash
 uv run pytest                   # backend tests (use a temp data folder, never ~/Violinist)
 uv run ruff check . && uv run ruff format .
-cd frontend && npm run format   # Prettier for JS/CSS/HTML
+cd frontend && npm run format   # Prettier for Svelte/JS/CSS/HTML
 ```
 
 Keyboard: **⌥1–4** (or ⌘1–4 where the browser allows) jump to Library, Exercises, Log, Settings.

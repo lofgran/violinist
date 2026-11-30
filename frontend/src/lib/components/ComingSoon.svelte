@@ -25,9 +25,13 @@
   <h1>{title}</h1>
   <p class="muted">{blurb}</p>
   {#if mockup}
-    <a href={`${MOCKUP_URL}#artboard-${mockup}`} target="_blank" rel="noreferrer"
-      >See the {title} mockup ↗</a
+    <a
+      href={`${MOCKUP_URL}#artboard-${mockup}`}
+      target="_blank"
+      rel="noreferrer"
     >
+      See the {title} mockup ↗
+    </a>
   {/if}
   {#if children}
     <div class="extra">{@render children()}</div>
