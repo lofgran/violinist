@@ -61,9 +61,10 @@ npm-debug.log*
 *.swp
 
 # --- Data folder inside the repo (case-insensitive macOS) -------------
-# On a Mac, ~/violinist (this repo) and ~/Violinist (the data folder) are
-# the SAME folder, because macOS ignores upper/lower case in names. These
-# guards keep your scores, recordings and backups out of git.
+# The repo lives in ~/code/violinist. On a Mac, ~/violinist and the data
+# folder ~/Violinist are the SAME folder (macOS ignores upper/lower case),
+# so a repo cloned there would hold your data. These guards are a safety
+# net that keeps scores, recordings and backups out of git if that happens.
 /songs/
 /recordings/
 /analysis/

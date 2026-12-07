@@ -53,7 +53,8 @@ Live vs Review: live (browser) is quick and approximate; Review (Python) is accu
 ## 3. Data
 
 - **Data folder:** `~/Violinist/` (outside the repo, never committed).
-  ⚠️ macOS ignores upper/lower case in folder names, so a repo cloned to `~/violinist` and the data folder `~/Violinist` are the **same folder**. `.gitignore` guards `/songs/`, `/recordings/`, `/analysis/`, `/backups/` and `*.db`, but keep the repo elsewhere (e.g. `~/code/violinist`) or set `VIOLINIST_DATA_DIR`.
+- **Repo (code):** `~/code/violinist` (moved there 2026-12-06).
+  ⚠️ macOS ignores upper/lower case in folder names, so `~/violinist` **is** the data folder `~/Violinist`. Never clone the repo there. `.gitignore` still guards `/songs/`, `/recordings/`, `/analysis/`, `/backups/` and `*.db` as a safety net. To use another data folder, set `VIOLINIST_DATA_DIR`.
   ```
   ~/Violinist/
     violinist.db

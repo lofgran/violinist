@@ -10,6 +10,10 @@ simple practice log.
 
 ## Install (once)
 
+0. **Get the code** into `~/code/violinist`:
+   `mkdir -p ~/code && git clone https://github.com/lofgran/violinist.git ~/code/violinist`
+   Do **not** clone to `~/violinist`: macOS ignores upper/lower case, so that is the
+   same folder as your data folder `~/Violinist`.
 1. **uv** (manages Python + packages): `curl -LsSf https://astral.sh/uv/install.sh | sh`
    (or `brew install uv`). Python 3.12 or newer.
 2. **Node.js + npm** (builds the frontend): https://nodejs.org (LTS) or `brew install node`.
