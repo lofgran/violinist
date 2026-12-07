@@ -6,7 +6,7 @@
 
   Props:
     title    string   screen name, e.g. "Review"
-    phase    number   build phase from build_order.md, e.g. 5
+    phase    number|string  build phase from build_order.md, e.g. 5 or "2b"
     blurb    string   one line on what the screen will do
     mockup   string   optional mockup artboard name, e.g. "Review"
                       (link: project mockups #artboard-<name>)
@@ -16,7 +16,7 @@
   // Mockup canvas (owner's private link, project.md §4).
   const MOCKUP_URL = "https://claude.ai/artifact/8GvD43vbpvQdHUoi9dWaT4";
 
-  /** @type {{title: string, phase: number, blurb: string, mockup?: string, children?: any}} */
+  /** @type {{title: string, phase: number|string, blurb: string, mockup?: string, children?: any}} */
   let { title, phase, blurb, mockup = "", children } = $props();
 </script>
 

@@ -19,6 +19,7 @@
                               {label: "MusicXML file…",
                                hint?: ".musicxml · .mxl",   grey text on the right
                                disabled?: boolean,          shown but not choosable
+                               danger?: boolean,            red text (Delete…)
                                onselect?: () => void}
     buttonClass  string     classes for the button, e.g. "btn dark" (default "btn")
     align        string     "left" (default) or "right": which edge the list lines up with
@@ -150,6 +151,7 @@
         {:else}
           <button
             class="item"
+            class:danger={item.danger}
             role="menuitem"
             tabindex="-1"
             aria-disabled={item.disabled ? "true" : undefined}
@@ -167,6 +169,9 @@
 </div>
 
 <style>
+  .item.danger .label {
+    color: var(--sharp); /* same as the Delete forever button */
+  }
   .menu-root {
     position: relative;
     display: inline-flex;
@@ -176,7 +181,7 @@
     top: calc(100% + 6px);
     left: 0;
     z-index: 20;
-    min-width: 280px;
+    min-width: 220px;
     padding: 6px;
     display: flex;
     flex-direction: column;
@@ -213,6 +218,7 @@
     font-size: 14px;
     color: var(--ink);
     text-align: left;
+    white-space: nowrap; /* one line per action, never wrapped */
     cursor: pointer;
   }
   .item:hover:not([aria-disabled="true"]),

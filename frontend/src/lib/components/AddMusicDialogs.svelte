@@ -9,6 +9,7 @@
   State: none (reads addMusic)
 -->
 <script>
+  import BlankScoreDialog from "./BlankScoreDialog.svelte";
   import ImportDialog from "./ImportDialog.svelte";
   import SongEntryDialog from "./SongEntryDialog.svelte";
   import { addMusic, closeAddMusic } from "../addMusic.svelte.js";
@@ -21,4 +22,6 @@
   {/key}
 {:else if addMusic.dialog === "entry"}
   <SongEntryDialog onclose={closeAddMusic} />
+{:else if addMusic.dialog === "blank"}
+  <BlankScoreDialog onclose={closeAddMusic} />
 {/if}

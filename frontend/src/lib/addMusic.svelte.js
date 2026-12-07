@@ -10,14 +10,17 @@
  * component reading `addMusic.dialog` updates when it changes.
  */
 
-import { chooseMusicXmlFile } from "./files.js";
+import { chooseMusicXmlFile, chooseScanFiles } from "./files.js";
+import { navigate } from "./router.svelte.js";
 
 /**
- * @type {{dialog: null | "import" | "entry", file: File | null}}
- *   dialog  which dialog is open (null = none)
- *   file    the MusicXML file being imported (import dialog only)
+ * @type {{dialog: null | "import" | "entry" | "blank", file: File | null, scanFiles: File[]}}
+ *   dialog     which dialog is open (null = none)
+ *   file       the MusicXML file being imported (import dialog only)
+ *   scanFiles  a PDF or photos waiting to be uploaded by the Import screen
+ *              (handed over here because files can't travel in the address)
  */
-export const addMusic = $state({ dialog: null, file: null });
+export const addMusic = $state({ dialog: null, file: null, scanFiles: [] });
 
 /**
  * Open the import dialog for a file (from Finder or a drop).
@@ -34,10 +37,32 @@ export async function pickAndImport() {
   if (file) startImport(file);
 }
 
-/** Open the "Song entry" dialog (details now, music later). */
+/** Open the "Empty song" dialog (details now, music later). */
 export function startEntry() {
   addMusic.file = null;
   addMusic.dialog = "entry";
+}
+
+/**
+ * Import a PDF or photos: the Import screen uploads them (with a progress
+ * bar), then shows the page picker.
+ * @param {File[]} files  one PDF, or photos
+ */
+export function startScanImport(files) {
+  if (!files.length) return;
+  addMusic.scanFiles = files;
+  navigate("/import");
+}
+
+/** Ask Finder for a PDF or photos, then go to the Import screen. */
+export async function pickAndScan() {
+  startScanImport(await chooseScanFiles());
+}
+
+/** Open the "Blank score" dialog (empty violin score for the Editor). */
+export function startBlank() {
+  addMusic.file = null;
+  addMusic.dialog = "blank";
 }
 
 /** Close whichever dialog is open. */

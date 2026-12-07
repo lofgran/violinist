@@ -17,6 +17,8 @@ simple practice log.
 1. **uv** (manages Python + packages): `curl -LsSf https://astral.sh/uv/install.sh | sh`
    (or `brew install uv`). Python 3.12 or newer.
 2. **Node.js + npm** (builds the frontend): https://nodejs.org (LTS) or `brew install node`.
+3. **macOS 14 (Sonoma) or newer** for reading PDFs/photos (the music reader's onnxruntime
+   needs it). The first PDF/photo import downloads its models (~130 MB, once).
 
 ## Run
 
@@ -34,6 +36,20 @@ backups). It lives outside this repo and is never committed.
 - Terminal: `uv run python scripts/backup.py` (add `--dest ~/Desktop` to save elsewhere).
 
 Backups are zips in `~/Violinist/backups/`. Time Machine also covers the folder.
+
+## Import PDFs and photos
+
+**+ Add Music → PDF or photos**: pick the pages and let the app read them (about 20–30 s
+per page). It lists the songs it found; for each one, step through its problem spots
+(✓ Looks right / ✗ Wrong, Enter / X), check the details and save it. Misread triplets and time signatures are repaired where the beats
+prove it; fingerings, bowings (up-bow reliably) and words like *rit.* are read too. A song
+saved as one can be split later (Song → ⋯ → Split song).
+To measure how well it reads:
+
+```bash
+uv run python tools/omr_accuracy.py read.musicxml known-good.mxl   # one pair
+uv run python tools/omr_accuracy.py ~/Violinist-testdata          # name.musicxml + name.good.mxl pairs
+```
 
 ## Develop
 

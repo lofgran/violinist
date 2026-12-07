@@ -17,7 +17,7 @@
 
 [project]
 name = "violinist"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local Mac app to help violinists practice."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -27,6 +27,14 @@ dependencies = [
     "fastapi>=0.115",  # web framework for the local API (MIT)
     "python-multipart>=0.0.34",  # lets FastAPI receive uploaded files, e.g. MusicXML import (Apache-2.0)
     "uvicorn>=0.30",   # server that runs FastAPI at localhost:8000 (BSD-3)
+    # Phase 2a: read PDFs/photos of sheet music (optical music recognition).
+    # homr downloads ~130 MB of models on first use. "[cpu]" = onnxruntime
+    # (MIT) runs the models; on a Mac it also uses Apple's CoreML. Brings
+    # opencv-python-headless (Apache-2.0), rapidocr (Apache-2.0), Pillow (MIT-CMU).
+    "homr[cpu]>=0.7.1",  # (AGPL-3.0)
+    # Draws single PDF pages as pictures (import page picker + homr input).
+    # Already installed by homr; listed because we call it directly.
+    "pypdfium2>=4",  # (Apache-2.0 / BSD-3)
 ]
 
 [dependency-groups]

@@ -9,11 +9,17 @@ Routes:
                                          + possible duplicates (saves nothing)
     POST   /api/songs/import             create a song from an uploaded MusicXML file
     PATCH  /api/songs/{id}               change details, tags, or archive / unarchive
-    DELETE /api/songs/{id}               delete forever (only allowed once archived)
+    DELETE /api/songs/{id}               delete forever (the app asks first)
     GET    /api/songs/{id}/score         the current score as MusicXML text (for Verovio)
     PUT    /api/songs/{id}/score         attach or replace the score (old one kept as a version)
     GET    /api/songs/{id}/export        download as .musicxml (default) or ?format=mxl
     POST   /api/songs/{id}/opened        remember that the current profile opened this song
+    POST   /api/songs/blank              create a song with an empty score ("Blank score…")
+    GET    /api/songs/{id}/check         PDF/photo import: measures to check, lines on the scan
+    PATCH  /api/songs/{id}/check         mark measures {"ok_keys": [...], "wrong_keys": [...]}
+    GET    /api/songs/{id}/scan/{page}   picture of an imported page (to compare with the music)
+    GET    /api/songs/{id}/split         where a new piece probably starts (final bar lines)
+    POST   /api/songs/{id}/split         split into two songs at a measure
 
 How it fits the app:
     The Library and Song screens call these through ``frontend/src/lib/api.js``.
@@ -32,17 +38,18 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sqlite3
 from datetime import datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from backend import storage
 from backend.db import db
-from backend.music import musicxml_io
+from backend.music import blank_score, musicxml_io, split
 from backend.music.musicxml_io import ScoreError
 
 router = APIRouter(prefix="/api", tags=["songs"])
@@ -80,8 +87,12 @@ class SongDetails(BaseModel):
     target_tempo_bpm: float | None = Field(default=None, ge=MIN_TEMPO_BPM, le=MAX_TEMPO_BPM)
     tag_ids: list[int] | None = None  # replaces the song's whole tag list
     archived: bool | None = None  # True = archive, False = bring back
+    # MusicXML part id you play (e.g. 'P1') in a multi-part score; None = first part.
+    my_part_id: str | None = Field(default=None, max_length=64)
 
-    @field_validator("title", "composer", "source_note", "key_signature", "time_signature")
+    @field_validator(
+        "title", "composer", "source_note", "key_signature", "time_signature", "my_part_id"
+    )
     @classmethod
     def _strip(cls, value: str | None) -> str | None:
         """Trim spaces; turn empty text into None so blank fields are stored as NULL."""
@@ -99,7 +110,45 @@ DETAIL_COLUMNS = (
     "key_signature",
     "time_signature",
     "target_tempo_bpm",
+    "my_part_id",
 )
+
+
+class BlankScoreRequest(BaseModel):
+    """Settings for "Add Music → Blank score…" (defaults agreed 2026-12-06)."""
+
+    title: str = Field(min_length=1, max_length=MAX_TITLE_CHARS)
+    composer: str | None = Field(default=None, max_length=MAX_FIELD_CHARS)
+    source_note: str | None = Field(default=None, max_length=MAX_FIELD_CHARS)
+    key_fifths: int = Field(default=0, ge=-7, le=7)  # sharps (+) / flats (-); 0 = C major
+    key_mode: str = Field(default="major", pattern="^(major|minor)$")
+    beats: int = Field(default=4, ge=1, le=16)  # time signature top number
+    beat_type: int = Field(default=4)  # time signature bottom number: 1, 2, 4, 8, 16
+    measures: int = Field(default=16, ge=1, le=blank_score.MAX_MEASURES)
+    tempo_bpm: float = Field(default=80, ge=MIN_TEMPO_BPM, le=MAX_TEMPO_BPM)
+    tag_ids: list[int] = Field(default_factory=list)
+
+    @field_validator("beat_type")
+    @classmethod
+    def _beat_type(cls, value: int) -> int:
+        """Only note values that exist: whole, half, quarter, eighth, sixteenth."""
+        if value not in (1, 2, 4, 8, 16):
+            raise ValueError("must be 1, 2, 4, 8 or 16")
+        return value
+
+
+class SplitRequest(BaseModel):
+    """Split a song in two: measures from ``start_measure`` on become a new song."""
+
+    start_measure: int = Field(ge=2)  # 1-based position of the new song's first measure
+    new_title: str = Field(min_length=1, max_length=MAX_TITLE_CHARS)
+
+
+class CheckChanges(BaseModel):
+    """Measures marked on "Check scan" (by source key, e.g. "p10m3")."""
+
+    ok_keys: list[str]  # ✓ Looks right
+    wrong_keys: list[str] = []  # ✗ Wrong: still "Needs check" until fixed
 
 
 # ---------------------------------------------------------------------
@@ -209,19 +258,12 @@ def import_song(
             "key_signature": chosen.key_signature or meta.key_signature,
             "time_signature": chosen.time_signature or meta.time_signature,
             "target_tempo_bpm": chosen.target_tempo_bpm or _clamp_tempo(meta.tempo_bpm),
+            "my_part_id": chosen.my_part_id or meta.my_part_id,
         }
     )
 
     with db.open_db() as conn:
-        song_id = _insert_song(
-            conn,
-            filled,
-            source_kind="musicxml",
-            content_hash=musicxml_io.content_hash(xml_bytes),
-        )
-        # Write the file inside the transaction: if writing fails, the
-        # database row is rolled back too, so there is no song without music.
-        _write_score(song_id, xml_bytes)
+        song_id = create_song_with_score(conn, filled, "musicxml", xml_bytes)
     return get_song(song_id)
 
 
@@ -267,16 +309,14 @@ def update_song(song_id: int, changes: SongDetails) -> dict:
 def delete_song(song_id: int) -> Response:
     """Delete a song forever: its row, notes, marks, recordings and files.
 
-    Safety: only works on an archived song (archive is the normal way to
-    remove something). The Song screen asks for confirmation first.
+    Safety: the Song screen asks for confirmation first (Song → ⋯ →
+    Delete…). Archive stays the gentle way to hide a song. Backups keep it.
 
     Raises:
-        HTTPException 409 if the song is not archived.
+        HTTPException 404 if there is no such song.
     """
     with db.open_db() as conn:
-        song = _require_song(conn, song_id)
-        if song["archived_at"] is None:
-            raise HTTPException(409, "Archive the song before deleting it forever.")
+        _require_song(conn, song_id)
         # ON DELETE CASCADE removes tags links, notes' song link, marks, recordings rows.
         conn.execute("DELETE FROM songs WHERE id = ?", (song_id,))
     storage.remove_song_files(song_id)
@@ -309,10 +349,16 @@ def replace_score(song_id: int, file: UploadFile = File(...)) -> dict:  # noqa: 
         if old.is_file():
             _keep_version(conn, song_id, note=f"before replacing with {file.filename}")
         stamp = db.now_utc()
+        # The new score may have other parts, so "my part" goes back to the guess.
         conn.execute(
-            "UPDATE songs SET source_kind = 'musicxml', content_hash = ?, updated_at = ?"
-            " WHERE id = ?",
-            (musicxml_io.content_hash(xml_bytes), stamp, song_id),
+            "UPDATE songs SET source_kind = 'musicxml', content_hash = ?, my_part_id = ?,"
+            " updated_at = ? WHERE id = ?",
+            (
+                musicxml_io.content_hash(xml_bytes),
+                musicxml_io.read_metadata(xml_bytes).my_part_id,
+                stamp,
+                song_id,
+            ),
         )
         _write_score(song_id, xml_bytes)
     return get_song(song_id)
@@ -370,9 +416,225 @@ def mark_opened(song_id: int) -> dict:
     return {"song_id": song_id, "last_opened_at": stamp}
 
 
+@router.post("/songs/blank", status_code=201)
+def create_blank_song(request: BlankScoreRequest) -> dict:
+    """Create a song with an empty violin score (whole-measure rests).
+
+    Fill it in with the Editor (Phase 2b).
+
+    Returns:
+        The new song.
+    """
+    xml = blank_score.make_blank_score(
+        title=request.title.strip(),
+        composer=(request.composer or "").strip() or None,
+        key_fifths=request.key_fifths,
+        key_mode=request.key_mode,
+        beats=request.beats,
+        beat_type=request.beat_type,
+        measures=request.measures,
+        tempo_bpm=request.tempo_bpm,
+    )
+    meta = musicxml_io.read_metadata(xml)
+    details = SongDetails(
+        title=request.title,
+        composer=request.composer,
+        source_note=request.source_note,
+        key_signature=meta.key_signature,
+        time_signature=meta.time_signature,
+        target_tempo_bpm=request.tempo_bpm,
+        tag_ids=request.tag_ids,
+    )
+    with db.open_db() as conn:
+        song_id = create_song_with_score(conn, details, "app", xml)
+    return get_song(song_id)
+
+
+@router.get("/songs/{song_id}/check")
+def get_check(song_id: int) -> dict:
+    """Measures to check and lines on the scan, for a PDF/photo import.
+
+    Returns:
+        check.json: {"source_file", "pages", "lines", "flags"} (see
+        ``backend/omr/jobs.keep_scan_with_song``). 404 if the song wasn't
+        imported from a PDF/photo.
+    """
+    with db.open_db() as conn:
+        _require_song(conn, song_id)
+    path = storage.scan_dir(song_id) / "check.json"
+    if not path.is_file():
+        raise HTTPException(404, "This song wasn't imported from a PDF or photo.")
+    return json.loads(path.read_text())
+
+
+@router.patch("/songs/{song_id}/check")
+def update_check(song_id: int, changes: CheckChanges) -> dict:
+    """Mark measures OK, wrong, or neither. Updates "Needs check".
+
+    A measure marked wrong is not OK, so the song keeps "Needs check"
+    until it is fixed (Editor, Phase 2b).
+
+    Returns:
+        The updated check.json contents.
+    """
+    check = get_check(song_id)
+    ok = set(changes.ok_keys)
+    wrong = set(changes.wrong_keys)
+    for flag in check["flags"]:
+        flag["wrong"] = flag.get("key") in wrong
+        flag["ok"] = flag.get("key") in ok and not flag["wrong"]
+    (storage.scan_dir(song_id) / "check.json").write_text(json.dumps(check, indent=2))
+    unresolved = any(not f["ok"] for f in check["flags"])
+    with db.open_db() as conn:
+        conn.execute(
+            "UPDATE songs SET needs_check = ?, updated_at = ? WHERE id = ?",
+            (int(unresolved), db.now_utc(), song_id),
+        )
+    return check
+
+
+@router.get("/songs/{song_id}/scan/{page}")
+def scan_picture(song_id: int, page: int) -> FileResponse:
+    """Picture of an imported page (``songs/<id>/scan/page-007.png``)."""
+    path = storage.scan_dir(song_id) / f"page-{page:03d}.png"
+    if not path.is_file():
+        raise HTTPException(404, "No picture of that page.")
+    return FileResponse(path, media_type="image/png")
+
+
+@router.get("/songs/{song_id}/split")
+def split_suggestions(song_id: int) -> dict:
+    """Where a new piece probably starts (after a final bar line mid-score).
+
+    Returns:
+        {"measures": total measure count,
+         "suggested": [{"start_measure": 17, "reason": "final bar line after m.16 · …"}]}
+    """
+    xml = _score_bytes(song_id)
+    return {
+        "measures": musicxml_io.read_metadata(xml).measure_count,
+        "suggested": split.suggest_breaks(xml),
+    }
+
+
+@router.post("/songs/{song_id}/split", status_code=201)
+def split_song(song_id: int, request: SplitRequest) -> dict:
+    """Split a song in two at a measure.
+
+    The song keeps measures 1 … start_measure-1 (its old score is kept as
+    a version, so nothing is lost); a new song gets the rest, with the same
+    composer, source, tags and "my part". Lesson notes stay with the first
+    song. For a PDF/photo import, each song keeps the scan lines and
+    measures to check that belong to it, and each half gets the current
+    repairs (misread triplets / time signature, beams) with fresh flags.
+
+    Returns:
+        {"first": Song, "second": Song}
+    """
+    from backend.omr import scan_check  # here: keeps songs.py light for MusicXML-only use
+
+    xml = _score_bytes(song_id)
+    total = musicxml_io.read_metadata(xml).measure_count
+    if request.start_measure > total:
+        raise HTTPException(422, f"This song has {total} measures.")
+    with db.open_db() as conn:
+        song = _require_song(conn, song_id)
+        first_xml, second_xml = split.split_score(
+            xml, [request.start_measure], [song["title"], request.new_title.strip()]
+        )
+        from_scan = song["source_kind"] in ("pdf", "scan")
+        check_path = storage.scan_dir(song_id) / "check.json"
+        check = json.loads(check_path.read_text()) if check_path.is_file() else None
+        halves = [
+            scan_check.slice_check(check, 1, request.start_measure - 1) if check else None,
+            scan_check.slice_check(check, request.start_measure, total) if check else None,
+        ]
+        if from_scan:
+            # Run today's repairs on each half (triplets, time signature,
+            # beams): songs imported before a repair existed get it now.
+            first_xml, halves[0] = scan_check.refresh_piece(first_xml, halves[0])
+            second_xml, halves[1] = scan_check.refresh_piece(second_xml, halves[1])
+        _keep_version(conn, song_id, note=f"before splitting at m.{request.start_measure}")
+        conn.execute(
+            "UPDATE songs SET content_hash = ?, updated_at = ? WHERE id = ?",
+            (musicxml_io.content_hash(first_xml), db.now_utc(), song_id),
+        )
+        _write_score(song_id, first_xml)
+        tag_ids = [
+            r[0] for r in conn.execute("SELECT tag_id FROM song_tags WHERE song_id = ?", (song_id,))
+        ]
+        meta = musicxml_io.read_metadata(second_xml)
+        details = SongDetails(
+            title=request.new_title,
+            composer=song["composer"],
+            source_note=song["source_note"],
+            key_signature=meta.key_signature,
+            time_signature=meta.time_signature,
+            target_tempo_bpm=song["target_tempo_bpm"],
+            my_part_id=song["my_part_id"],
+            tag_ids=tag_ids,
+        )
+        new_id = create_song_with_score(conn, details, song["source_kind"], second_xml)
+
+        if check is not None:
+            for target_id, part in zip((song_id, new_id), halves, strict=True):
+                folder = storage.scan_dir(target_id)
+                folder.mkdir(parents=True, exist_ok=True)
+                for page in part["pages"]:
+                    picture = storage.scan_dir(song_id) / f"page-{page:03d}.png"
+                    if picture.is_file() and target_id != song_id:
+                        shutil.copy2(picture, folder / picture.name)
+                (folder / "check.json").write_text(json.dumps(part, indent=2))
+                unresolved = any(not f["ok"] for f in part["flags"])
+                conn.execute(
+                    "UPDATE songs SET needs_check = ? WHERE id = ?", (int(unresolved), target_id)
+                )
+    return {"first": get_song(song_id), "second": get_song(new_id)}
+
+
 # ---------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------
+
+
+def _score_bytes(song_id: int) -> bytes:
+    """The song's current score, or 404."""
+    with db.open_db() as conn:
+        _require_song(conn, song_id)
+    path = storage.score_path(song_id)
+    if not path.is_file():
+        raise HTTPException(404, "This song has no score yet.")
+    return path.read_bytes()
+
+
+def create_song_with_score(
+    conn: sqlite3.Connection,
+    details: SongDetails,
+    source_kind: str,
+    xml_bytes: bytes,
+    needs_check: bool = False,
+) -> int:
+    """Insert a song and write its score. Used by MusicXML, PDF/photo and blank-score imports.
+
+    Args:
+        conn: Open database (the caller's transaction).
+        details: Title, tags, ... (already filled in).
+        source_kind: 'musicxml', 'pdf', 'scan' or 'app'.
+        xml_bytes: The score.
+        needs_check: True = measures still to check (PDF/photo imports).
+
+    Returns:
+        The new song id.
+    """
+    song_id = _insert_song(
+        conn, details, source_kind=source_kind, content_hash=musicxml_io.content_hash(xml_bytes)
+    )
+    if needs_check:
+        conn.execute("UPDATE songs SET needs_check = 1 WHERE id = ?", (song_id,))
+    # Write the file inside the transaction: if writing fails, the
+    # database row is rolled back too, so there is no song without music.
+    _write_score(song_id, xml_bytes)
+    return song_id
 
 
 def _song_rows(conn: sqlite3.Connection, profile_id: int, song_id: int | None = None) -> list[dict]:
@@ -434,8 +696,9 @@ def _insert_song(
     cursor = conn.execute(
         """
         INSERT INTO songs (title, composer, source_kind, source_note, key_signature,
-                           time_signature, target_tempo_bpm, content_hash, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           time_signature, target_tempo_bpm, my_part_id, content_hash,
+                           created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             details.title,
@@ -445,6 +708,7 @@ def _insert_song(
             details.key_signature,
             details.time_signature,
             details.target_tempo_bpm,
+            details.my_part_id,
             content_hash,
             stamp,
             stamp,

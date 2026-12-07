@@ -33,6 +33,7 @@
   import Review from "./lib/screens/Review.svelte";
   import Editor from "./lib/screens/Editor.svelte";
   import Import from "./lib/screens/Import.svelte";
+  import SongCheck from "./lib/screens/SongCheck.svelte";
   import NewDrill from "./lib/screens/NewDrill.svelte";
   import Exercises from "./lib/screens/Exercises.svelte";
   import Tone from "./lib/screens/exercises/Tone.svelte";
@@ -50,6 +51,7 @@
     review: Review,
     editor: Editor,
     import: Import,
+    songCheck: SongCheck,
     newDrill: NewDrill,
     exercises: Exercises,
     tone: Tone,

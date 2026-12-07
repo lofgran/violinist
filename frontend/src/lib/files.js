@@ -1,8 +1,12 @@
 /**
- * files.js — picking MusicXML files (Finder dialog or drag-and-drop).
+ * files.js — picking music files (Finder dialog or drag-and-drop).
  *
- * Used by the "+ Add Music" menu, the Library drop zone and the Song
- * screen's "Attach / Replace score".
+ * Two kinds:
+ *   MusicXML  (.musicxml .mxl .xml)  imported as is (Phase 1)
+ *   Scans     (.pdf, or photos .jpg .jpeg .png)  read by homr (Phase 2a)
+ *
+ * Used by the "+ Add Music" menu, the Library drop zone, the Import
+ * screen and the Song screen's "Attach / Replace score".
  */
 
 /** File endings the server accepts as MusicXML (backend/music/musicxml_io.py). */
@@ -37,6 +41,36 @@ export function chooseMusicXmlFile() {
     input.accept = MUSICXML_ACCEPT;
     input.addEventListener("change", () => resolve(input.files?.[0] ?? null));
     input.addEventListener("cancel", () => resolve(null));
+    input.click();
+  });
+}
+
+/** File endings read by the music reader: one PDF, or photos (one per page). */
+export const SCAN_ENDINGS = [".pdf", ".jpg", ".jpeg", ".png"];
+
+/**
+ * Is this a PDF or photo the music reader can read?
+ * @param {string} name  e.g. "Suzuki Book 1.pdf"
+ * @returns {boolean}
+ */
+export function isScanName(name) {
+  const lower = name.toLowerCase();
+  return SCAN_ENDINGS.some((ending) => lower.endsWith(ending));
+}
+
+/**
+ * Open the Finder file dialog for a PDF or photos (several photos allowed:
+ * each photo is one page, in the order chosen).
+ * @returns {Promise<File[]>} chosen files ([] if cancelled)
+ */
+export function chooseScanFiles() {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.accept = SCAN_ENDINGS.join(",");
+    input.addEventListener("change", () => resolve([...(input.files ?? [])]));
+    input.addEventListener("cancel", () => resolve([]));
     input.click();
   });
 }

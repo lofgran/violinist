@@ -77,7 +77,11 @@ class ScoreMetadata:
             unit if it has a metronome mark, else quarter notes), e.g. 72.0.
         measure_count: Number of measures in the first part.
         part_names: Instrument names, e.g. ["Violin"]. More than one part
-            means the file is a full score; the app shows the whole thing.
+            means the file is a full score (e.g. violin + piano).
+        parts: Same parts with their MusicXML ids, [{"id": "P1", "name": "Violin"}],
+            for the "My part" picker.
+        my_part_id: Best guess at the part you play: the first part
+            named violin/violino/violon, else the first part.
     """
 
     title: str | None = None
@@ -87,6 +91,8 @@ class ScoreMetadata:
     tempo_bpm: float | None = None
     measure_count: int = 0
     part_names: list[str] = field(default_factory=list)
+    parts: list[dict] = field(default_factory=list)
+    my_part_id: str | None = None
 
     def to_dict(self) -> dict:
         """Return a JSON-friendly dict."""
@@ -147,9 +153,12 @@ def read_metadata(xml_bytes: bytes) -> ScoreMetadata:
             break
 
     # Part names, from the <part-list> header.
-    meta.part_names = [
-        (_text(sp, "part-name") or "Part") for sp in root.findall("part-list/score-part")
+    meta.parts = [
+        {"id": sp.get("id", ""), "name": _text(sp, "part-name") or "Part"}
+        for sp in root.findall("part-list/score-part")
     ]
+    meta.part_names = [p["name"] for p in meta.parts]
+    meta.my_part_id = default_part_id(meta.parts)
 
     part = root.find("part")
     if part is None:
@@ -167,6 +176,25 @@ def read_metadata(xml_bytes: bytes) -> ScoreMetadata:
         if meta.tempo_bpm is None:
             meta.tempo_bpm = _tempo(measure)
     return meta
+
+
+def default_part_id(parts: list[dict]) -> str | None:
+    """Guess which part a violinist plays.
+
+    Args:
+        parts: [{"id", "name"}] in score order.
+
+    Returns:
+        Id of the first part whose name mentions the violin (English,
+        Italian, French, German spellings), else the first part's id,
+        or None if there are no parts. "Violin II" still counts: in a
+        duet you pick the other one by hand.
+    """
+    for part in parts:
+        name = part["name"].lower()
+        if any(word in name for word in ("violin", "violino", "violon", "violine", "vln", "vn.")):
+            return part["id"]
+    return parts[0]["id"] if parts else None
 
 
 def content_hash(xml_bytes: bytes) -> str:

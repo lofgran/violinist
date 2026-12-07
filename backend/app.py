@@ -12,7 +12,8 @@ How to run (from the repo root):
     scripts/run.sh dev      live editing (Vite dev server + auto-reload)
     uv run uvicorn backend.app:app --port 8000     server only
 
-Key dependencies: fastapi, uvicorn, python-multipart (uploads); see pyproject.toml.
+Key dependencies: fastapi, uvicorn, python-multipart (uploads), homr (PDF/photo
+import, run in a worker process); see pyproject.toml.
 """
 
 from __future__ import annotations
@@ -26,8 +27,9 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import __version__
-from backend.api import lesson_notes, profiles, songs, system, tags
+from backend.api import imports, lesson_notes, profiles, songs, system, tags
 from backend.db import db
+from backend.omr import jobs
 
 # Repo root = the folder above backend/.
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -40,9 +42,11 @@ FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Run once when the server starts (before the first request).
 
-    Side effects: creates the data folder + database, adds default profile.
+    Side effects: creates the data folder + database, adds default profile;
+    marks PDF/photo imports that were mid-read when the app closed as stopped.
     """
     db.init_db()
+    jobs.recover_jobs()
     yield
 
 
@@ -54,6 +58,7 @@ app.include_router(profiles.router)
 app.include_router(songs.router)  # Library: songs, import/export, archive (Phase 1)
 app.include_router(tags.router)  # tags for grouping/filtering (Phase 1)
 app.include_router(lesson_notes.router)  # lesson notes on the Song screen (Phase 1)
+app.include_router(imports.router)  # PDF / photo import with homr (Phase 2a)
 
 
 # Frontend. Must be added AFTER the API routes: a mount at "/" catches

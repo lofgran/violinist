@@ -15,9 +15,11 @@ Layout (project.md §3)::
 
     ~/Violinist/
       violinist.db
-      songs/<song_id>/score.musicxml, source.pdf, versions/<timestamp>.musicxml
+      songs/<song_id>/score.musicxml, versions/<timestamp>.musicxml,
+                      scan/page-007.png + scan/check.json (PDF/photo imports)
       recordings/<song_id>/<recording_id>.flac
       analysis/<recording_id>.json
+      imports/<job_id>/   PDF/photo imports in progress (not backed up)
       backups/
 
 Key dependencies: standard library only (pathlib, shutil, sqlite3, zipfile).
@@ -51,7 +53,11 @@ DB_FILENAME = "violinist.db"
 SCORE_FILENAME = "score.musicxml"
 
 # Sub-folders created on first run. Order does not matter.
-SUBFOLDERS = ("songs", "recordings", "analysis", "backups")
+SUBFOLDERS = ("songs", "recordings", "analysis", "backups", "imports")
+
+# Sub-folders left out of backups: older backups (they would nest forever)
+# and imports still in progress (temporary; a saved import lives in songs/).
+NOT_BACKED_UP = ("backups", "imports")
 
 # Backup zips are named like "violinist-backup-20261129-180412.zip"
 # (local time, so the name matches what you see in Finder).
@@ -114,6 +120,16 @@ def score_path(song_id: int) -> Path:
 def versions_dir(song_id: int) -> Path:
     """Return ``songs/<song_id>/versions/`` (older copies of the score)."""
     return song_dir(song_id) / "versions"
+
+
+def scan_dir(song_id: int) -> Path:
+    """Return ``songs/<song_id>/scan/``: page pictures + check.json of a PDF/photo import."""
+    return song_dir(song_id) / "scan"
+
+
+def imports_dir() -> Path:
+    """Return ``imports/``: one sub-folder per PDF/photo import in progress."""
+    return data_dir() / "imports"
 
 
 def relative_to_data(path: Path) -> str:
@@ -186,7 +202,8 @@ def make_backup(dest_dir: Path | None = None) -> BackupInfo:
     consistent copy even while the app is in use, so we zip that copy.
 
     What is skipped: the ``backups/`` folder itself (otherwise every
-    backup would contain all older backups and grow forever), plus
+    backup would contain all older backups and grow forever), imports
+    still in progress (``imports/``, temporary), plus
     SQLite's temporary side files (``-wal``, ``-shm``, ``-journal``)
     which the clean copy already includes.
 
@@ -224,7 +241,7 @@ def make_backup(dest_dir: Path | None = None) -> BackupInfo:
                 if not file.is_file():
                     continue
                 rel = file.relative_to(root)
-                if rel.parts[0] == "backups":
+                if rel.parts[0] in NOT_BACKED_UP:
                     continue
                 if len(rel.parts) == 1 and rel.name in skip_names:
                     continue

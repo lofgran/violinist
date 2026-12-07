@@ -154,12 +154,15 @@ def test_patch_changes_only_sent_fields_and_tags() -> None:
 # --- archive, delete, export, opened -------------------------------------
 
 
+def test_delete_without_archiving_first() -> None:
+    song = import_scale()
+    songs.delete_song(song["id"])  # Song → ⋯ → Delete… (asks first)
+    assert songs.list_songs() == []
+    assert not storage.song_dir(song["id"]).exists()
+
+
 def test_archive_then_delete_forever() -> None:
     song = import_scale()
-    with pytest.raises(HTTPException) as err:
-        songs.delete_song(song["id"])  # not archived yet
-    assert err.value.status_code == 409
-
     archived = songs.update_song(song["id"], songs.SongDetails(archived=True))
     assert archived["archived"] is True
     assert songs.list_songs()[0]["archived"] is True  # still listed (Library hides it)

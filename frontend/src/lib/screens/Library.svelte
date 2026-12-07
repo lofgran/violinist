@@ -12,7 +12,8 @@
     Song table       Title (+ composer) · Tags · Source · Last opened
                      or, grouped, one foldable section per tag
 
-  Drop a .musicxml / .mxl file anywhere on this screen to import it.
+  Drop a .musicxml / .mxl file anywhere on this screen to import it, or a
+  PDF / photos to have the app read the music (Import screen).
 
   Search, filter and sorting all happen here in the browser on the full
   list from GET /api/songs (fast for hundreds of songs).
@@ -26,18 +27,20 @@
     loading    boolean  first load running
     loadError  string   message if the server could not be reached
     dragging   boolean  a file is being dragged over the window
-    dropError  string   message if a dropped file isn't MusicXML
+    dropError  string   message if a dropped file isn't MusicXML, a PDF or a photo
     (search/filter/sort/grouping live in libraryView.svelte.js)
 -->
 <script>
   import { onMount } from "svelte";
-  import { listSongs, listTags } from "../api.js";
+  import { listImports, listSongs, listTags } from "../api.js";
   import { formatDay } from "../format.js";
-  import { isMusicXmlName } from "../files.js";
+  import { isMusicXmlName, isScanName } from "../files.js";
   import {
     pickAndImport,
     startEntry,
+    pickAndScan,
     startImport,
+    startScanImport,
   } from "../addMusic.svelte.js";
   import {
     clearLibraryFilters,
@@ -51,6 +54,8 @@
   let tags = $state([]);
   let loading = $state(true);
   let loadError = $state("");
+  // PDF/photo imports not saved yet (Phase 2a): shown as a banner with links.
+  let unfinishedImports = $state([]);
   let dragging = $state(false);
   let dropError = $state("");
 
@@ -176,6 +181,10 @@
   async function load() {
     try {
       [songs, tags] = await Promise.all([listSongs(), listTags()]);
+      // Not awaited with the rest: a nice-to-have, never worth an error.
+      listImports()
+        .then((list) => (unfinishedImports = list))
+        .catch(() => {});
       loadError = "";
     } catch (err) {
       loadError = `Could not load the library (${err.message}).`;
@@ -252,8 +261,13 @@
     const files = [...event.dataTransfer.files];
     const file = files.find((f) => isMusicXmlName(f.name));
     if (!file) {
+      // No MusicXML: a PDF, or photos (one per page), go to the Import screen.
+      const scans = files.filter((f) => isScanName(f.name));
+      const pdf = scans.find((f) => f.name.toLowerCase().endsWith(".pdf"));
+      if (pdf) return startScanImport([pdf]);
+      if (scans.length) return startScanImport(scans);
       dropError =
-        "That isn’t a MusicXML file. Drop a .musicxml or .mxl file (PDFs come in Phase 2).";
+        "That file can’t be imported. Drop a MusicXML file (.musicxml, .mxl), a PDF, or photos (.jpg, .png).";
       return;
     }
     dropError =
@@ -285,6 +299,21 @@
   {#if dropError}
     <p class="notice warn" role="status">{dropError}</p>
   {/if}
+  {#if unfinishedImports.length}
+    <p class="notice info imports" role="status">
+      <b>Unfinished import{unfinishedImports.length === 1 ? "" : "s"}:</b>
+      {#each unfinishedImports.slice(0, 3) as item, i (item.id)}
+        {#if i > 0}·{/if}
+        <a href={`#/import/${item.id}`}>{item.filename}</a>
+        <span class="state">
+          ({item.state === "done" ? "ready to check" : item.state})
+        </span>
+      {/each}
+      {#if unfinishedImports.length > 3}
+        · <a href="#/import">{unfinishedImports.length - 3} more</a>
+      {/if}
+    </p>
+  {/if}
 
   {#if loading}
     <p class="muted" role="status">Loading your library…</p>
@@ -295,12 +324,14 @@
       <p class="muted">
         Add a MusicXML file (<b>.musicxml</b> or <b>.mxl</b>) exported from
         MuseScore, Finale, Sibelius or Dorico, or downloaded from a site like
-        IMSLP. Or add a song entry now and attach the music later.
+        IMSLP. Or let the app read a <b>PDF</b> or <b>photos</b> of your music. Or
+        add a song entry now and attach the music later.
       </p>
       <div class="empty-actions">
         <button class="btn dark" onclick={pickAndImport}>
           Import MusicXML file…
         </button>
+        <button class="btn" onclick={pickAndScan}>PDF or photos…</button>
         <button class="btn" onclick={startEntry}>Add song entry…</button>
       </div>
       <p class="muted drop-hint">…or drop a file anywhere on this page.</p>
@@ -414,7 +445,7 @@
 
 {#if dragging}
   <div class="drop-overlay" aria-hidden="true">
-    <div class="drop-box">Drop to import MusicXML</div>
+    <div class="drop-box">Drop to import MusicXML, a PDF or photos</div>
   </div>
 {/if}
 
@@ -616,6 +647,9 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+  }
+  .imports .state {
+    font-size: 12px;
   }
   .drop-hint {
     font-size: 13px;

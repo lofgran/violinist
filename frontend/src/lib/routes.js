@@ -36,11 +36,19 @@ export const ROUTES = [
   {
     pattern: "/import",
     screen: "import",
-    title: "Import music",
+    title: "Import PDF or photos",
     tab: "library",
-    phase: 2,
+    phase: 0, // built in Phase 2a
     blurb:
-      "Upload a PDF or scan, let Audiveris read it, then check flagged spots beside the scan. (MusicXML files import now: + Add Music → MusicXML file.)",
+      "Upload a PDF or photos, pick pages, let homr read the music, check it line by line against the scan, save.",
+  },
+  {
+    pattern: "/import/:id",
+    screen: "import",
+    title: "Import PDF or photos",
+    tab: "library",
+    phase: 0, // built in Phase 2a
+    blurb: "",
   },
   {
     pattern: "/drill/new",
@@ -58,6 +66,14 @@ export const ROUTES = [
     phase: 0, // built in Phase 1
     blurb:
       "Score preview, teacher recordings, your playthroughs, lesson notes and highlights.",
+  },
+  {
+    pattern: "/song/:id/check",
+    screen: "songCheck",
+    title: "Check scan",
+    tab: "library",
+    phase: 0, // built in Phase 2a
+    blurb: "",
   },
   {
     pattern: "/practice/:id",
@@ -82,7 +98,7 @@ export const ROUTES = [
     screen: "editor",
     title: "Edit score",
     tab: "library",
-    phase: 2,
+    phase: "2b",
     blurb:
       "Notes mode (change the music) and Annotations mode (marks on a layer). Full tools in Phase 6.",
   },

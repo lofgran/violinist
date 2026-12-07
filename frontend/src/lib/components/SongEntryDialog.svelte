@@ -1,5 +1,5 @@
 <!--
-  SongEntryDialog.svelte — "Add Music → Song entry…": a song with details
+  SongEntryDialog.svelte — "Add Music → Empty song": a song with details
   only. Music can be attached later on its Song screen (MusicXML now,
   PDF/scan in Phase 2, blank score with the editor).
 
@@ -56,7 +56,7 @@
   }
 </script>
 
-<Dialog open title="New song entry" {onclose}>
+<Dialog open title="New empty song" {onclose}>
   <p class="muted intro">
     Add the details now and attach the music later from its page.
   </p>

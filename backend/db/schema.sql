@@ -1,8 +1,9 @@
 -- =====================================================================
--- schema.sql — Violinist database, schema version 2 (newest).
+-- schema.sql — Violinist database, schema version 3 (newest).
 --
 -- History: v1 Phase 0 tables. v2 (migrations/002_tags_archive.sql):
 --          tags, song_tags, songs.archived_at, songs.content_hash.
+--          v3 (migrations/003_scan_import.sql): songs.my_part_id.
 --
 -- What it is: the full, NEWEST list of tables. db.py runs this once
 -- when violinist.db is first created, then stamps PRAGMA user_version
@@ -59,18 +60,22 @@ CREATE TABLE songs (
     composer          TEXT,                    -- optional, free text
     source_kind       TEXT    NOT NULL DEFAULT 'musicxml'
                               CHECK (source_kind IN ('musicxml', 'pdf', 'scan', 'app')),
-                                               -- how it got in: MusicXML file, PDF/scan via
-                                               -- Audiveris, or made in the app (drills)
+                                               -- how it got in: MusicXML file, PDF or photo
+                                               -- read by homr ('scan' = photos), or made in
+                                               -- the app (song entry, blank score, drills)
     source_note       TEXT,                    -- where it is from, e.g. 'Book 2 · p.12'
     key_signature     TEXT,                    -- e.g. 'D major'
     time_signature    TEXT,                    -- e.g. '4/4'
     target_tempo_bpm  REAL,                    -- goal tempo, beats per minute
-    needs_check       INTEGER NOT NULL DEFAULT 0,  -- 1 = OMR import has unchecked spots
+    needs_check       INTEGER NOT NULL DEFAULT 0,  -- 1 = scan import has measures still to check
+                                                   --     (details: songs/<id>/scan/check.json)
     created_at        TEXT    NOT NULL,
     updated_at        TEXT    NOT NULL,
     archived_at       TEXT,                    -- v2: set = archived (hidden from Library); NULL = active
-    content_hash      TEXT                     -- v2: SHA-256 hex of the imported score file, for
+    content_hash      TEXT,                    -- v2: SHA-256 hex of the imported score file, for
                                                -- duplicate warnings; NULL = no score yet
+    my_part_id        TEXT                     -- v3: MusicXML part id you play, e.g. 'P1';
+                                               -- NULL = first part (see 003_scan_import.sql)
 );
 
 -- ---------------------------------------------------------------------

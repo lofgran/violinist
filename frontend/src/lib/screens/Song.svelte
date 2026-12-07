@@ -12,7 +12,11 @@
   and Continue card stay current.
 
   Archived songs show a banner with Unarchive and Delete forever.
-  "Delete forever" only exists for archived songs and asks first.
+
+  PDF/photo imports (Phase 2a) with measures still to check show a
+  "Needs check" banner linking to #/song/<id>/check. Scores with 2+ parts
+  get "My part" (saved on the song) and a My part / All parts switch.
+  "Delete…" (⋯ menu, any song) and "Delete forever" (archived banner) ask first.
 
   Props:
     route   object  this screen's entry from routes.js
@@ -25,6 +29,9 @@
     loadError     string       message if loading failed (e.g. not found)
     actionError   string       message if an action (archive, attach) failed
     confirmDelete boolean      "Delete forever?" dialog open
+    partView      string       "mine" | "all" (scores with 2+ parts; not saved)
+    splitting     boolean      "Split song" dialog open
+    splitDone     object|null  {second: Song} after a split, for the notice
 -->
 <script>
   import { onMount } from "svelte";
@@ -33,6 +40,7 @@
   import Menu from "../components/Menu.svelte";
   import ScoreView from "../components/ScoreView.svelte";
   import SongDetailsCard from "../components/SongDetailsCard.svelte";
+  import SplitSongDialog from "../components/SplitSongDialog.svelte";
   import {
     deleteSong,
     exportUrl,
@@ -43,10 +51,11 @@
     replaceScore,
     updateSong,
   } from "../api.js";
+  import { pickAndScan } from "../addMusic.svelte.js";
   import { chooseMusicXmlFile } from "../files.js";
   import { formatTempo } from "../format.js";
   import { navigate } from "../router.svelte.js";
-  import { countMeasures } from "../score/render.js";
+  import { countMeasures, keepParts, listParts } from "../score/render.js";
 
   /** @type {{route: object, params: Record<string, string>}} */
   let { route, params } = $props();
@@ -58,6 +67,24 @@
   let loadError = $state("");
   let actionError = $state("");
   let confirmDelete = $state(false);
+  let partView = $state("mine");
+  let splitting = $state(false);
+  let splitDone = $state(null);
+
+  // Parts in the score; "my part" = the saved choice, else the first part.
+  let parts = $derived(xml ? listParts(xml) : []);
+  let myPart = $derived(
+    parts.find((p) => p.id === song?.my_part_id)?.id ?? parts[0]?.id,
+  );
+  // What the score card draws: only my part, or everything.
+  let shownXml = $derived(
+    xml && parts.length > 1 && partView === "mine"
+      ? keepParts(xml, [myPart])
+      : xml,
+  );
+  let fromScan = $derived(
+    song?.source_kind === "pdf" || song?.source_kind === "scan",
+  );
 
   // Score card's grey summary: "3 pages · 32 measures · D major · ♩ = 72 target".
   let scoreFacts = $derived.by(() => {
@@ -92,23 +119,27 @@
     { label: "Marked PDF", hint: "Phase 6", disabled: true },
   ]);
 
-  // "⋯" menu: less common actions.
+  // "⋯" menu: less common actions, short labels (no hints: they wrapped).
   let moreItems = $derived([
+    ...(fromScan
+      ? [
+          {
+            label: "Check scan",
+            onselect: () => navigate(`/song/${song.id}/check`),
+          },
+        ]
+      : []),
+    ...(song?.has_score
+      ? [{ label: "Split song", onselect: () => (splitting = true) }]
+      : []),
     {
-      label: song?.has_score ? "Replace score…" : "Attach MusicXML…",
-      hint: song?.has_score ? "old one is kept" : ".musicxml · .mxl",
+      label: song?.has_score ? "Replace score" : "Attach music",
       onselect: attachScore,
     },
     song?.archived
       ? { label: "Unarchive", onselect: () => setArchived(false) }
-      : {
-          label: "Archive",
-          hint: "hide from Library",
-          onselect: () => setArchived(true),
-        },
-    ...(song?.archived
-      ? [{ label: "Delete forever…", onselect: () => (confirmDelete = true) }]
-      : []),
+      : { label: "Archive", onselect: () => setArchived(true) },
+    { label: "Delete…", danger: true, onselect: () => (confirmDelete = true) },
   ]);
 
   async function load() {
@@ -141,6 +172,25 @@
       song = await replaceScore(song.id, file);
       pageCount = 0;
       xml = await getScore(song.id);
+    } catch (err) {
+      actionError = err.message;
+    }
+  }
+
+  /** After a split: show the shorter score here and a link to the new song. */
+  async function afterSplit(result) {
+    splitting = false;
+    splitDone = result;
+    song = result.first;
+    pageCount = 0;
+    xml = await getScore(song.id);
+  }
+
+  /** Save which part is "mine" (Practice and Review follow it). */
+  async function setMyPart(partId) {
+    actionError = "";
+    try {
+      song = await updateSong(song.id, { my_part_id: partId });
     } catch (err) {
       actionError = err.message;
     }
@@ -203,7 +253,7 @@
       <a
         class="btn"
         href={`#/editor/${song.id}`}
-        title="Score editor arrives in Phase 2"
+        title="Score editor arrives in Phase 2b"
       >
         Edit score
       </a>
@@ -232,6 +282,26 @@
       </div>
     {/if}
     {#if actionError}<p class="notice warn" role="alert">{actionError}</p>{/if}
+    {#if splitDone}
+      <div class="notice info check" role="status">
+        <span>
+          Split done. The rest is now
+          <a href={`#/song/${splitDone.second.id}`}>
+            {splitDone.second.title}
+          </a>. The score before the split is kept as a version.
+        </span>
+      </div>
+    {/if}
+    {#if song.needs_check}
+      <div class="notice warn check" role="status">
+        <span>
+          <b>Needs check.</b> Some measures read from the scan don’t add up. Compare
+          them with the scan, then mark them OK (or fix them in the Editor, Phase
+          2b).
+        </span>
+        <a class="btn small" href={`#/song/${song.id}/check`}> Check scan </a>
+      </div>
+    {/if}
 
     <div class="columns">
       <div class="column">
@@ -240,17 +310,56 @@
             <h2 id="score-title">Score</h2>
             <span class="muted facts">{scoreFacts}</span>
           </div>
+          {#if xml && parts.length > 1}
+            <div class="parts">
+              <div class="seg" role="group" aria-label="Parts shown">
+                <button
+                  aria-pressed={partView === "mine"}
+                  onclick={() => (partView = "mine")}
+                >
+                  My part
+                </button>
+                <button
+                  aria-pressed={partView === "all"}
+                  onclick={() => (partView = "all")}
+                >
+                  All parts
+                </button>
+              </div>
+              <label class="my-part">
+                My part
+                <select
+                  class="input"
+                  value={myPart}
+                  onchange={(e) => setMyPart(e.currentTarget.value)}
+                >
+                  {#each parts as part (part.id)}
+                    <option value={part.id}>{part.name}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+          {/if}
           {#if xml}
-            <ScoreView {xml} onrender={(info) => (pageCount = info.pages)} />
+            <ScoreView
+              xml={shownXml}
+              onrender={(info) => (pageCount = info.pages)}
+            />
           {:else}
             <div class="no-score">
               <p class="muted">
-                No music yet. Attach a MusicXML file (.musicxml or .mxl). PDFs
-                and scans arrive in Phase 2.
+                No music yet. Attach a MusicXML file (.musicxml or .mxl), or
+                import a PDF or photos (saved as a new song; copy your notes
+                over, then archive this entry).
               </p>
-              <button class="btn dark" onclick={attachScore}>
-                Attach MusicXML…
-              </button>
+              <div class="no-score-actions">
+                <button class="btn dark" onclick={attachScore}>
+                  Attach MusicXML…
+                </button>
+                <button class="btn" onclick={pickAndScan}>
+                  PDF or photos…
+                </button>
+              </div>
             </div>
           {/if}
         </section>
@@ -280,6 +389,14 @@
     </div>
   </div>
 
+  {#if splitting}
+    <SplitSongDialog
+      {song}
+      onclose={() => (splitting = false)}
+      ondone={afterSplit}
+    />
+  {/if}
+
   <Dialog
     open={confirmDelete}
     title={`Delete “${song.title}” forever?`}
@@ -289,6 +406,9 @@
       This removes its score, older score versions, marks and recordings from
       this Mac. Lesson notes are kept as general notes. It can’t be undone here,
       but your backups still have it.
+      {#if !song.archived}
+        To just hide it from the Library, use Archive instead.
+      {/if}
     </p>
     {#snippet actions()}
       <button class="btn" onclick={() => (confirmDelete = false)}>
@@ -420,6 +540,63 @@
     margin: 0;
     line-height: 1.5;
   }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .check span {
+    margin-right: auto;
+  }
+  .no-score-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .parts {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .seg {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--hover);
+  }
+  .seg button {
+    height: 32px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .my-part {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .my-part .input {
+    width: auto;
+    height: 36px;
+  }
+
   /* Destructive button: orange outline + text (not color alone: the label says it). */
   .btn.danger {
     border-color: var(--sharp);

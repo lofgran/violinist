@@ -168,7 +168,8 @@ export function getSettings() {
  * @property {string|null} key_signature     e.g. "D major"
  * @property {string|null} time_signature    e.g. "4/4"
  * @property {number|null} target_tempo_bpm  goal tempo, beats per minute
- * @property {boolean} needs_check           scanned import with unchecked spots (Phase 2)
+ * @property {boolean} needs_check           PDF/photo import with measures still to check
+ * @property {string|null} my_part_id        MusicXML part id you play (null = first part)
  * @property {boolean} has_score             a score file exists
  * @property {boolean} archived
  * @property {number[]} tag_ids
@@ -329,4 +330,229 @@ export function updateLessonNote(id, changes) {
 /** @param {number} id */
 export function deleteLessonNote(id) {
   return request(`/api/lesson-notes/${id}`, { method: "DELETE" });
+}
+
+/* =====================================================================
+ * PDF / photo import (Phase 2a). Server side: backend/api/imports.py,
+ * backend/omr/jobs.py (homr reads the pages in a worker process).
+ * ===================================================================== */
+
+/**
+ * One line (system) of music found on a page.
+ * @typedef {object} ScanLine
+ * @property {number} page             1-based page number
+ * @property {number} index            0-based line number on the page, top to bottom
+ * @property {number|null} first_measure  measure numbers in the joined score
+ * @property {number|null} last_measure   (null when the line is left out)
+ * @property {number[]|null} box       [left, top, right, bottom], fractions of the page picture
+ * @property {boolean} included        false = unticked (e.g. the next piece on the page)
+ * @property {string[]} source_keys    stable measure ids, e.g. "p10m3"
+ */
+
+/**
+ * A measure whose beats don't add up (backend/music/beat_check.py).
+ * @typedef {object} BeatFlag
+ * @property {number} measure          1-based measure number
+ * @property {string} part_name
+ * @property {number} found_beats      e.g. 2
+ * @property {number} expected_beats   e.g. 4
+ * @property {"short"|"long"|"pickup"|"pickup_end"} kind
+ * @property {string} key              stable id, e.g. "p10m3" (for Mark OK)
+ * @property {boolean} ok              you marked it OK
+ */
+
+/**
+ * @returns {Promise<{models_ready: boolean, download_mb: number}>}
+ *   models_ready false = the first import downloads ~download_mb MB
+ */
+export function getReaderStatus() {
+  return request("/api/imports/reader");
+}
+
+/** @returns {Promise<object[]>} unfinished imports, newest first */
+export function listImports() {
+  return request("/api/imports");
+}
+
+/**
+ * Upload a PDF or photos, reporting upload progress.
+ *
+ * Uses XMLHttpRequest instead of fetch() because only XHR tells us how
+ * many bytes have been sent (for the upload progress bar).
+ *
+ * @param {File[]} files  one PDF, or photos (one per page)
+ * @param {(fraction: number) => void} [onprogress]  0..1 while sending
+ * @returns {Promise<object>} the new import (state "choosing")
+ */
+export function uploadScan(files, onprogress) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    for (const file of files) form.append("files", file);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/imports");
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onprogress?.(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      let body = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body);
+      else
+        reject(
+          new ApiError(errorText(body?.detail ?? xhr.statusText), xhr.status),
+        );
+    };
+    xhr.onerror = () => reject(new TypeError("Can’t reach the server."));
+    xhr.send(form);
+  });
+}
+
+/**
+ * An import's state, live progress and (when read) lines + measures to check.
+ * @param {string} id
+ */
+export function getImport(id) {
+  return request(`/api/imports/${id}`);
+}
+
+/** Address of a page's small picture (page picker). */
+export function importThumbUrl(id, page) {
+  return `/api/imports/${id}/thumbs/${page}`;
+}
+
+/** Address of a page's full picture, once read (Check step). */
+export function importPageUrl(id, page) {
+  return `/api/imports/${id}/pages/${page}`;
+}
+
+/** Read these pages (1-based, in reading order). @param {string} id @param {number[]} pages */
+export function startImport(id, pages) {
+  return sendJson("POST", `/api/imports/${id}/start`, { pages });
+}
+
+/** Stop reading. @param {string} id */
+export function stopImport(id) {
+  return request(`/api/imports/${id}/stop`, { method: "POST" });
+}
+
+/**
+ * Untick lines / mark measures OK / choose where new songs start.
+ * @param {string} id
+ * @param {{excluded_lines?: number[][], ok_keys?: string[], wrong_keys?: string[], breaks?: string[]}} changes
+ *   breaks: source keys of measures that start a new song ([] = one song)
+ */
+export function updateImport(id, changes) {
+  return sendJson("PATCH", `/api/imports/${id}`, changes);
+}
+
+/** @param {string} id  @returns {Promise<string>} MusicXML of the kept lines */
+export function getImportScore(id) {
+  return request(`/api/imports/${id}/score`, {
+    headers: { Accept: "application/vnd.recordare.musicxml+xml" },
+  });
+}
+
+/**
+ * Create the song(s), one per piece. The import is gone afterwards.
+ * @param {string} id
+ * @param {object} details  title, composer, source_note, tag_ids, my_part_id,
+ *   piece_titles (titles of songs 2, 3, …)
+ * @returns {Promise<{songs: Song[]}>}
+ */
+export function saveImport(id, details) {
+  return sendJson("POST", `/api/imports/${id}/save`, details);
+}
+
+/** Discard an import and its files. @param {string} id */
+export function deleteImport(id) {
+  return request(`/api/imports/${id}`, { method: "DELETE" });
+}
+
+/**
+ * Measures to check + lines on the scan of an imported song.
+ * @param {number|string} songId
+ * @returns {Promise<{source_file: string, pages: number[], lines: ScanLine[], flags: BeatFlag[]}>}
+ */
+export function getSongCheck(songId) {
+  return request(`/api/songs/${songId}/check`);
+}
+
+/**
+ * Mark measures on a saved song: ✓ looks right (okKeys) or ✗ wrong
+ * (wrongKeys, still "Needs check" until fixed). Keys left out = open.
+ * @param {number} songId
+ * @param {string[]} okKeys
+ * @param {string[]} [wrongKeys]
+ */
+export function updateSongCheck(songId, okKeys, wrongKeys = []) {
+  return sendJson("PATCH", `/api/songs/${songId}/check`, {
+    ok_keys: okKeys,
+    wrong_keys: wrongKeys,
+  });
+}
+
+/**
+ * New ✓ / ✗ key lists after marking some flags (shared by the Import and
+ * Check scan screens).
+ * @param {string[]} okKeys     keys marked ✓ so far
+ * @param {string[]} wrongKeys  keys marked ✗ so far
+ * @param {{key: string}[]} flags the flags just marked
+ * @param {"ok"|"wrong"|"open"} state
+ * @returns {{ok: string[], wrong: string[]}}
+ */
+export function markKeys(okKeys, wrongKeys, flags, state) {
+  const ok = new Set(okKeys);
+  const wrong = new Set(wrongKeys);
+  for (const flag of flags) {
+    ok.delete(flag.key);
+    wrong.delete(flag.key);
+    if (state === "ok") ok.add(flag.key);
+    if (state === "wrong") wrong.add(flag.key);
+  }
+  return { ok: [...ok], wrong: [...wrong] };
+}
+
+/** Address of an imported song's page picture. */
+export function songScanUrl(songId, page) {
+  return `/api/songs/${songId}/scan/${page}`;
+}
+
+/**
+ * Create a song with an empty violin score.
+ * @param {{title: string, composer?: string, key_fifths: number, key_mode: string,
+ *   beats: number, beat_type: number, measures: number, tempo_bpm: number,
+ *   tag_ids: number[]}} settings
+ * @returns {Promise<Song>}
+ */
+export function createBlankSong(settings) {
+  return sendJson("POST", "/api/songs/blank", settings);
+}
+
+/**
+ * Where a song probably splits into two pieces (final bar lines mid-score).
+ * @param {number|string} songId
+ * @returns {Promise<{measures: number, suggested: {start_measure: number, reason: string}[]}>}
+ */
+export function getSplitSuggestions(songId) {
+  return request(`/api/songs/${songId}/split`);
+}
+
+/**
+ * Split a song in two: measures from startMeasure on become a new song.
+ * The old score is kept as a version.
+ * @param {number|string} songId
+ * @param {number} startMeasure  first measure of the new song (2 or more)
+ * @param {string} newTitle
+ * @returns {Promise<{first: Song, second: Song}>}
+ */
+export function splitSong(songId, startMeasure, newTitle) {
+  return sendJson("POST", `/api/songs/${songId}/split`, {
+    start_measure: startMeasure,
+    new_title: newTitle,
+  });
 }
